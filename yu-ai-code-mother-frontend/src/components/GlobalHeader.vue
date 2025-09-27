@@ -10,54 +10,110 @@
       <!-- 导航菜单 -->
       <div class="menu-section">
         <a-menu
-          v-model:selectedKeys="selectedKeys"
+          :selected-keys="selectedKeys"
           mode="horizontal"
-          :items="menuItems"
+          :items="filteredMenuItems"
           class="header-menu"
+          @click="handleMenuClick"
         />
       </div>
 
       <!-- 用户操作区域 -->
       <div class="user-section">
-        <a-button type="primary" @click="handleLogin"> 登录 </a-button>
+        <div v-if="loginUserStore.loginUser.id">
+          <a-dropdown>
+            <a-space>
+              <a-avatar :src="loginUserStore.loginUser.userAvatar"/>
+              {{ loginUserStore.loginUser.userName || '无名' }}
+            </a-space>
+            <template #overlay>
+              <a-menu>
+                <a-menu-item @click="doLogout">
+                  <LogoutOutlined />
+                    退出登录
+                </a-menu-item>
+              </a-menu>
+            </template>
+          </a-dropdown>
+        </div>
+        <div v-else>
+          <a-button type="primary" href="/user/login"> 登录 </a-button>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
+import { message } from 'ant-design-vue'
 import type { MenuProps } from 'ant-design-vue'
 import { useRouter } from 'vue-router'
+import { useLoginUserStore } from '@/stores/LoginUser'
+import { LogoutOutlined } from '@ant-design/icons-vue'
+import { userLogout } from '@/api/userController'
 
 const router = useRouter()
-const selectedKeys = ref<string[]>(['home'])
+const selectedKeys = ref<string[]>(['/'])
 
-// 菜单配置
-const menuItems: MenuProps['items'] = [
+//获取登录登录状态
+const loginUserStore = useLoginUserStore()
+
+// 菜单配置 - 使用正确的Ant Design Vue格式
+const menuItems = [
   {
-    key: 'home',
-    label: '首页',
+    key: '/',
+    label: '首页'
   },
   {
-    key: 'features',
-    label: '功能特性',
-  },
-  {
-    key: 'about',
-    label: '关于我们',
-  },
-  {
-    key: 'contact',
-    label: '联系我们',
-  },
+    key: '/admin/userManage',
+    label: '用户管理',
+    adminOnly: true
+  }
 ]
 
-// 登录按钮点击事件
-const handleLogin = () => {
-  console.log('跳转到登录页面')
-  // TODO: 实现登录逻辑
+// 根据用户角色过滤菜单
+const filteredMenuItems = computed(() => {
+  const allowedItems = menuItems.filter(item => {
+    // 如果菜单项没有adminOnly标识，所有人都能看到
+    if (!item.adminOnly) {
+      return true
+    }
+    // 如果有adminOnly标识，只有管理员能看到
+    return loginUserStore.loginUser.userRole === 'admin'
+  })
+  
+  // 转换为Ant Design Vue需要的格式
+  return allowedItems.map(item => ({
+    key: item.key,
+    label: item.label
+  }))
+})
+
+// 菜单点击事件
+const handleMenuClick = ({ key }: { key: string }) => {
+  selectedKeys.value = [key]
+  router.push(key)
 }
+
+ // 登出按钮点击事件
+const doLogout = async () => {
+  const res = await userLogout();
+  if(res.data.code===200) {
+    loginUserStore.setLoginUser(
+      {
+        userName: '未登入'
+      }
+    )
+    message.success('退出成功')
+    await router.push({
+      path: '/user/login',
+    })
+  }
+    else{
+      message.error(res.data.message)
+    }
+  }
 </script>
 
 <style scoped>
@@ -80,6 +136,7 @@ const handleLogin = () => {
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  min-width: 200px;
 }
 
 .logo {
@@ -99,15 +156,27 @@ const handleLogin = () => {
   display: flex;
   justify-content: center;
   margin: 0 24px;
+  min-width: 300px;
 }
 
 .header-menu {
   border-bottom: none;
   background: transparent;
+  width: 100%;
+  min-width: 200px;
+}
+
+.header-menu :deep(.ant-menu-overflow-item) {
+  display: flex !important;
+}
+
+.header-menu :deep(.ant-menu-overflow) {
+  display: flex !important;
 }
 
 .user-section {
   flex-shrink: 0;
+  min-width: 120px;
 }
 
 /* 响应式设计 */
@@ -118,6 +187,11 @@ const handleLogin = () => {
 
   .menu-section {
     margin: 0 16px;
+    min-width: 200px;
+  }
+  
+  .logo-section {
+    min-width: 150px;
   }
 }
 
@@ -135,7 +209,17 @@ const handleLogin = () => {
   }
 
   .menu-section {
-    display: none; /* 在小屏幕上隐藏菜单，可以后续添加汉堡菜单 */
+    /* 不再隐藏菜单，而是调整样式 */
+    margin: 0 8px;
+    min-width: 150px;
+  }
+  
+  .logo-section {
+    min-width: 120px;
+  }
+  
+  .site-title {
+    display: none; /* 在小屏幕上隐藏标题文字，保留菜单 */
   }
 }
 
@@ -146,11 +230,21 @@ const handleLogin = () => {
 
   .site-title {
     font-size: 16px;
+    display: none;
   }
 
   .logo {
     height: 28px;
     margin-right: 8px;
+  }
+  
+  .menu-section {
+    margin: 0 4px;
+    min-width: 120px;
+  }
+  
+  .logo-section {
+    min-width: 60px;
   }
 }
 </style>

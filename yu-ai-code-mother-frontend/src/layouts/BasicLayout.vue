@@ -6,7 +6,7 @@
     </a-layout-header>
 
     <!-- 主体内容区域 -->
-    <a-layout-content class="layout-content">
+    <a-layout-content class="main-content">
       <div class="content-wrapper">
         <router-view />
       </div>
@@ -29,57 +29,65 @@ import GlobalFooter from '../components/GlobalFooter.vue'
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background: #f5f5f5;
 }
 
 .layout-header {
   position: sticky;
   top: 0;
-  z-index: 100;
+  z-index: 1000;
+  height: 64px;
+  line-height: 64px;
   padding: 0;
   background: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
-.layout-content {
+.main-content {
   flex: 1;
-  padding: 24px;
+  padding: 0;
   background: #f5f5f5;
+  overflow: auto;
 }
 
 .content-wrapper {
-  max-width: 1200px;
-  margin: 0 auto;
-  background: #fff;
-  border-radius: 8px;
+  min-height: calc(100vh - 64px - 64px); /* 减去头部和底部高度 */
+  max-width: 100%;
+  margin: 0;
   padding: 24px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  background: transparent;
 }
 
 .layout-footer {
-  padding: 16px 0;
+  margin-top: auto;
+  padding: 0;
   background: #001529;
-  text-align: center;
 }
 
 /* 响应式设计 */
-@media (max-width: 768px) {
-  .layout-content {
-    padding: 16px;
-  }
-
+@media (max-width: 1200px) {
   .content-wrapper {
     padding: 16px;
-    border-radius: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .content-wrapper {
+    padding: 12px;
   }
 }
 
 @media (max-width: 480px) {
-  .layout-content {
+  .content-wrapper {
     padding: 8px;
   }
+}
 
-  .content-wrapper {
-    padding: 12px;
-  }
+/* 特殊页面样式处理 */
+.content-wrapper:has(.user-auth-page) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f5f5;
 }
 </style>
