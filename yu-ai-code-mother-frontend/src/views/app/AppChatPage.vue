@@ -1,0 +1,983 @@
+<template>
+  <div class="app-chat-page">
+    <!-- 顶部栏 -->
+    <div class="top-bar">
+      <div class="app-info">
+        <AppstoreOutlined class="app-icon" />
+        <span class="app-name">{{ appInfo?.appName || '生成个人博客' }}</span>
+      </div>
+      <div class="actions">
+        <a-space>
+          <a-button @click="showAppDetailModal">
+            <FileTextOutlined />
+            应用详情
+          </a-button>
+          <a-button
+            type="primary"
+            :loading="deploying"
+            @click="handleDeploy"
+            :disabled="!appInfo?.id"
+          >
+            <RocketOutlined />
+            部署按钮
+          </a-button>
+        </a-space>
+      </div>
+    </div>
+
+    <!-- 应用详情弹窗 -->
+    <a-modal
+      v-model:open="appDetailVisible"
+      title="应用详情"
+      :footer="null"
+      width="500px"
+    >
+      <div class="app-detail-content">
+        <!-- 创建者信息 -->
+        <div class="detail-item">
+          <div class="detail-label">创建者：</div>
+          <div class="detail-value">
+            <a-space>
+              <a-avatar
+                :size="32"
+                :src="appInfo?.user?.userAvatar"
+              >
+                {{ appInfo?.user?.userName?.[0] || 'U' }}
+              </a-avatar>
+              <span>{{ appInfo?.user?.userName || '未知用户' }}</span>
+            </a-space>
+          </div>
+        </div>
+
+        <!-- 创建时间 -->
+        <div class="detail-item">
+          <div class="detail-label">创建时间：</div>
+          <div class="detail-value">
+            {{ appInfo?.createTime ? dayjs(appInfo.createTime).format('YYYY-MM-DD HH:mm:ss') : '-' }}
+          </div>
+        </div>
+
+        <!-- 操作栏（仅本人或管理员可见） -->
+        <div v-if="canManageApp" class="detail-actions">
+          <a-space>
+            <a-button type="primary" @click="handleEdit">
+              <EditOutlined />
+              修改
+            </a-button>
+            <a-popconfirm
+              title="确定要删除此应用吗？"
+              ok-text="确定"
+              cancel-text="取消"
+              @confirm="handleDeleteApp"
+            >
+              <a-button danger>
+                <DeleteOutlined />
+                删除
+              </a-button>
+            </a-popconfirm>
+          </a-space>
+        </div>
+      </div>
+    </a-modal>
+
+    <!-- 核心内容区域 -->
+    <div class="content-area">
+      <!-- 左侧对话区 -->
+      <div class="chat-section">
+        <!-- 消息区域 -->
+        <div class="messages-area" ref="messagesContainer">
+          <div
+            v-for="(msg, index) in messages"
+            :key="index"
+            :class="['message-item', msg.role === 'user' ? 'user-message' : 'ai-message']"
+          >
+            <div class="message-avatar">
+              <a-avatar v-if="msg.role === 'user'" :size="36">
+                <UserOutlined />
+              </a-avatar>
+              <a-avatar v-else :size="36" :style="{ background: '#52c41a' }">
+                AI
+              </a-avatar>
+            </div>
+             <div class="message-content">
+               <div class="message-bubble">
+                 <div v-if="msg.content && msg.role === 'ai'" v-html="renderMarkdown(msg.content)" class="markdown-content"></div>
+                 <div v-else-if="msg.content" class="message-text">{{ msg.content }}</div>
+                 <div v-if="msg.loading" class="loading-dots">
+                   <span></span>
+                   <span></span>
+                   <span></span>
+                 </div>
+               </div>
+               <div class="message-time">{{ msg.time }}</div>
+             </div>
+          </div>
+
+          <!-- 流式输出中的消息 -->
+          <div
+            v-if="streamingMessage"
+            class="message-item ai-message"
+          >
+            <div class="message-avatar">
+              <a-avatar :size="36" :style="{ background: '#52c41a' }">
+                AI
+              </a-avatar>
+            </div>
+            <div class="message-content">
+              <div class="message-bubble">
+                <div v-html="renderMarkdown(streamingMessage)" class="markdown-content"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 用户消息输入框 -->
+        <div class="input-area">
+          <a-tooltip :title="inputDisabledTip">
+            <a-textarea
+              v-model:value="userMessage"
+              placeholder="描述详细需求，可以一步步写出更好效果"
+              :rows="3"
+              :maxlength="500"
+              show-count
+              @pressEnter="handleSend"
+              :disabled="sending || !canEdit"
+            />
+          </a-tooltip>
+          <div class="input-actions">
+            <a-space>
+              <a-button :disabled="!canEdit">
+                <UploadOutlined />
+                上传
+              </a-button>
+              <a-button :disabled="!canEdit">
+                <EditOutlined />
+                编辑
+              </a-button>
+              <a-button :disabled="!canEdit">
+                <ThunderboltOutlined />
+                优化
+              </a-button>
+              <a-button
+                type="primary"
+                :loading="sending"
+                @click="handleSend"
+                :disabled="!userMessage.trim() || sending || !canEdit"
+              >
+                发送
+              </a-button>
+            </a-space>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧网页展示区 -->
+      <div class="preview-section">
+        <div class="preview-header">
+          <span class="preview-title">生成后的网页展示</span>
+          <a-space>
+            <a-button
+              v-if="previewUrl"
+              size="small"
+              @click="handleRefresh"
+            >
+              <ReloadOutlined />
+              刷新
+            </a-button>
+            <a-button
+              v-if="deployedUrl"
+              size="small"
+              type="primary"
+              @click="openDeployedUrl"
+            >
+              <LinkOutlined />
+              访问部署地址
+            </a-button>
+          </a-space>
+        </div>
+        <div class="preview-content">
+          <iframe
+            v-if="previewUrl"
+            :src="previewUrl"
+            frameborder="0"
+            class="preview-iframe"
+          ></iframe>
+          <a-empty
+            v-else
+            description="网站生成中，请稍候..."
+            :image="Empty.PRESENTED_IMAGE_SIMPLE"
+          >
+            <a-spin size="large" />
+          </a-empty>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, onMounted, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { message, Empty } from 'ant-design-vue'
+import dayjs from 'dayjs'
+import {
+  AppstoreOutlined,
+  RocketOutlined,
+  UserOutlined,
+  UploadOutlined,
+  EditOutlined,
+  ThunderboltOutlined,
+  ReloadOutlined,
+  LinkOutlined,
+  FileTextOutlined,
+  DeleteOutlined,
+} from '@ant-design/icons-vue'
+import { getAppVoById, deployApp, deleteApp } from '@/api/appController'
+import { useLoginUserStore } from '@/stores/LoginUser'
+import { marked } from 'marked'
+import hljs from 'highlight.js'
+import 'highlight.js/styles/monokai.css'
+
+const route = useRoute()
+const router = useRouter()
+const loginUserStore = useLoginUserStore()
+
+// 配置 marked
+marked.setOptions({
+  breaks: true,
+  gfm: true,
+  highlight: function (code, lang) {
+    const language = hljs.getLanguage(lang) ? lang : 'plaintext'
+    return hljs.highlight(code, { language }).value
+  },
+} as any)
+
+// Markdown 渲染函数
+const renderMarkdown = (content: string): string => {
+  if (!content) return ''
+  try {
+    return marked.parse(content) as string
+  } catch (e) {
+    console.error('Markdown解析失败:', e)
+    return content
+  }
+}
+
+// 应用信息
+const appInfo = ref<API.AppVO>()
+
+// 判断是否为应用的创建者
+const isOwner = computed(() => {
+  if (!appInfo.value || !loginUserStore.loginUser) return false
+  return appInfo.value.userId === loginUserStore.loginUser.id
+})
+
+// 判断是否可以编辑
+const canEdit = computed(() => {
+  return isOwner.value
+})
+
+// 判断是否可以管理应用（本人或管理员）
+const canManageApp = computed(() => {
+  if (!appInfo.value || !loginUserStore.loginUser) return false
+  // 是应用创建者
+  if (appInfo.value.userId === loginUserStore.loginUser.id) return true
+  // 是管理员
+  if (loginUserStore.loginUser.userRole === 'admin') return true
+  return false
+})
+
+// 输入框禁用提示
+const inputDisabledTip = computed(() => {
+  if (!canEdit.value) {
+    return '无法在别人的作品下对话哦~'
+  }
+  return ''
+})
+
+// 消息列表
+interface Message {
+  role: 'user' | 'ai'
+  content: string
+  time: string
+  loading?: boolean
+}
+
+const messages = ref<Message[]>([])
+const streamingMessage = ref('')
+const userMessage = ref('')
+const sending = ref(false)
+const messagesContainer = ref<HTMLDivElement>()
+
+// 部署相关
+const deploying = ref(false)
+const deployedUrl = ref('')
+
+// 预览相关
+const previewUrl = ref('')
+const codeGenerationCompleted = ref(false)
+
+// 应用详情弹窗
+const appDetailVisible = ref(false)
+
+// 获取应用信息
+const loadAppInfo = async () => {
+  const appId = route.query.id
+  if (!appId) {
+    message.error('应用ID不存在')
+    router.push('/')
+    return
+  }
+
+  // 判断是否为查看模式
+  const isViewMode = route.query.view === '1'
+
+  try {
+    const res = await getAppVoById({ id: appId })
+    if (res.data.code === 200 && res.data.data) {
+      appInfo.value = res.data.data
+
+      // 如果是查看模式，不自动发送消息
+      if (isViewMode) {
+        // 查看模式：不自动发送消息
+        return
+      }
+
+      // 如果有初始提示词，自动发送第一条消息
+      if (appInfo.value.initPrompt && messages.value.length === 0) {
+        // 添加用户消息
+        messages.value.push({
+          role: 'user',
+          content: appInfo.value.initPrompt,
+          time: dayjs().format('HH:mm'),
+        })
+
+        // 自动调用AI生成
+        await callAIGenerate(appInfo.value.initPrompt)
+      }
+    } else {
+      message.error('获取应用信息失败: ' + (res.data.message || '未知错误'))
+      router.push('/')
+    }
+  } catch (error) {
+    message.error('获取应用信息失败')
+    console.error(error)
+    router.push('/')
+  }
+}
+
+// 调用AI生成代码（SSE流式接口）
+const callAIGenerate = async (msg: string) => {
+  if (!appInfo.value?.id) return
+
+  sending.value = true
+  streamingMessage.value = ''
+  codeGenerationCompleted.value = false
+
+  try {
+    const appId = appInfo.value.id
+    const baseUrl = 'http://localhost:8123/api'
+    const url = `${baseUrl}/app/chat/gen/code?appId=${appId}&message=${encodeURIComponent(msg)}`
+
+    // 使用 fetch API 替代 EventSource，以支持携带认证 cookie
+    const response = await fetch(url, {
+      method: 'GET',
+      credentials: 'include', // 重要：携带 cookie
+      headers: {
+        'Accept': 'text/event-stream',
+      },
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`)
+    }
+
+    const reader = response.body?.getReader()
+    const decoder = new TextDecoder()
+
+    if (!reader) {
+      throw new Error('无法读取响应流')
+    }
+
+    // 读取流式数据
+    while (true) {
+      const { done, value } = await reader.read()
+      
+      if (done) {
+        // 流结束
+        if (streamingMessage.value) {
+          messages.value.push({
+            role: 'ai',
+            content: streamingMessage.value,
+            time: dayjs().format('HH:mm'),
+          })
+          streamingMessage.value = ''
+        }
+        codeGenerationCompleted.value = true
+        
+        // 设置预览URL
+        if (appInfo.value?.codeGenType && appInfo.value?.id) {
+          previewUrl.value = `http://localhost:8123/api/static/${appInfo.value.codeGenType}_${appInfo.value.id}/`
+        }
+        
+        sending.value = false
+        break
+      }
+
+      // 解码数据块
+      const chunk = decoder.decode(value, { stream: true })
+      const lines = chunk.split('\n')
+
+      for (const line of lines) {
+        if (line.startsWith('data:')) {
+          const data = line.substring(5).trim()
+          
+          // 检查是否是结束事件
+          if (line.includes('event:done') || data === '') {
+            continue
+          }
+
+          try {
+            // 解析 JSON 数据
+            const json = JSON.parse(data)
+            if (json.d) {
+              streamingMessage.value += json.d
+              scrollToBottom()
+            }
+          } catch (e) {
+            // 如果不是 JSON，直接使用原始数据
+            if (data && data !== '[DONE]') {
+              streamingMessage.value += data
+              scrollToBottom()
+            }
+          }
+        }
+      }
+    }
+  } catch (error: any) {
+    message.error('AI生成失败: ' + (error.message || '请重试'))
+    console.error('SSE Error:', error)
+    sending.value = false
+  }
+}
+
+// 发送消息
+const handleSend = async () => {
+  if (!userMessage.value.trim() || sending.value) return
+
+  const msg = userMessage.value.trim()
+
+  // 添加用户消息
+  messages.value.push({
+    role: 'user',
+    content: msg,
+    time: dayjs().format('HH:mm'),
+  })
+
+  userMessage.value = ''
+  scrollToBottom()
+
+  // 调用AI生成
+  await callAIGenerate(msg)
+}
+
+// 部署应用
+const handleDeploy = async () => {
+  if (!appInfo.value?.id) return
+
+  if (!codeGenerationCompleted.value) {
+    message.warning('请等待代码生成完成后再部署')
+    return
+  }
+
+  deploying.value = true
+  try {
+    const res = await deployApp({ appId: appInfo.value.id })
+    if (res.data.code === 200 && res.data.data) {
+      deployedUrl.value = res.data.data
+      message.success('部署成功！')
+      message.info('部署地址: ' + deployedUrl.value)
+    } else {
+      message.error('部署失败: ' + (res.data.message || '未知错误'))
+    }
+  } catch (error) {
+    message.error('部署失败')
+    console.error(error)
+  } finally {
+    deploying.value = false
+  }
+}
+
+// 刷新预览
+const handleRefresh = () => {
+  if (previewUrl.value) {
+    // 通过添加时间戳强制刷新iframe
+    const url = new URL(previewUrl.value)
+    url.searchParams.set('t', Date.now().toString())
+    previewUrl.value = url.toString()
+  }
+}
+
+// 打开部署地址
+const openDeployedUrl = () => {
+  if (deployedUrl.value) {
+    window.open(deployedUrl.value, '_blank')
+  }
+}
+
+// 滚动到底部
+const scrollToBottom = () => {
+  nextTick(() => {
+    if (messagesContainer.value) {
+      messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+    }
+  })
+}
+
+// 显示应用详情弹窗
+const showAppDetailModal = () => {
+  appDetailVisible.value = true
+}
+
+// 编辑应用
+const handleEdit = () => {
+  if (!appInfo.value?.id) return
+  appDetailVisible.value = false
+  
+  // 判断是否为管理员
+  const isAdmin = loginUserStore.loginUser?.userRole === 'admin'
+  
+  router.push({
+    path: '/app/update',
+    query: {
+      id: appInfo.value.id,
+      ...(isAdmin ? { admin: 'true' } : {})
+    }
+  })
+}
+
+// 删除应用
+const handleDeleteApp = async () => {
+  if (!appInfo.value?.id) return
+
+  try {
+    const res = await deleteApp({ id: appInfo.value.id })
+    if (res.data.code === 200) {
+      message.success('删除成功')
+      appDetailVisible.value = false
+      // 跳转到首页
+      router.push('/')
+    } else {
+      message.error('删除失败: ' + (res.data.message || '未知错误'))
+    }
+  } catch (error) {
+    message.error('删除失败')
+    console.error(error)
+  }
+}
+
+// 页面加载时获取应用信息
+onMounted(() => {
+  loadAppInfo()
+})
+</script>
+
+<style scoped>
+.app-chat-page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f5f5f5;
+}
+
+/* 顶部栏 */
+.top-bar {
+  height: 64px;
+  background: white;
+  border-bottom: 1px solid #e8e8e8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  flex-shrink: 0;
+}
+
+.app-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-icon {
+  font-size: 24px;
+  color: #1890ff;
+}
+
+.app-name {
+  font-size: 18px;
+  font-weight: 600;
+  color: #262626;
+}
+
+/* 核心内容区域 */
+.content-area {
+  flex: 1;
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  min-height: 0;
+}
+
+/* 左侧对话区 */
+.chat-section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.messages-area {
+  flex: 1;
+  padding: 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.message-item {
+  display: flex;
+  gap: 12px;
+}
+
+.user-message {
+  flex-direction: row-reverse;
+}
+
+.message-avatar {
+  flex-shrink: 0;
+}
+
+.message-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.user-message .message-content {
+  align-items: flex-end;
+}
+
+.message-bubble {
+  max-width: 70%;
+  padding: 12px 16px;
+  border-radius: 8px;
+  word-break: break-word;
+}
+
+.user-message .message-bubble {
+  background: #1890ff;
+  color: white;
+}
+
+.ai-message .message-bubble {
+  background: #f0f0f0;
+  color: #262626;
+}
+
+.message-text {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+/* Markdown 内容样式 */
+.markdown-content {
+  line-height: 1.6;
+  word-wrap: break-word;
+}
+
+.markdown-content :deep(h1),
+.markdown-content :deep(h2),
+.markdown-content :deep(h3),
+.markdown-content :deep(h4),
+.markdown-content :deep(h5),
+.markdown-content :deep(h6) {
+  margin: 16px 0 8px 0;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.markdown-content :deep(h1) { font-size: 24px; }
+.markdown-content :deep(h2) { font-size: 20px; }
+.markdown-content :deep(h3) { font-size: 18px; }
+.markdown-content :deep(h4) { font-size: 16px; }
+.markdown-content :deep(h5) { font-size: 14px; }
+.markdown-content :deep(h6) { font-size: 14px; }
+
+.markdown-content :deep(p) {
+  margin: 8px 0;
+}
+
+.markdown-content :deep(code) {
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: 14px;
+}
+
+/* 行内代码 */
+.markdown-content :deep(p code),
+.markdown-content :deep(li code) {
+  background: rgba(150, 150, 150, 0.1);
+  color: #c7254e;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 13px;
+}
+
+/* 代码块 */
+.markdown-content :deep(pre) {
+  background: #1e1e1e;
+  border-radius: 6px;
+  padding: 16px;
+  margin: 12px 0;
+  overflow-x: auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.markdown-content :deep(pre code) {
+  background: transparent;
+  color: #d4d4d4;
+  padding: 0;
+  border-radius: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* 列表 */
+.markdown-content :deep(ul),
+.markdown-content :deep(ol) {
+  margin: 8px 0;
+  padding-left: 24px;
+}
+
+.markdown-content :deep(li) {
+  margin: 4px 0;
+}
+
+/* 表格 */
+.markdown-content :deep(table) {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0;
+}
+
+.markdown-content :deep(th),
+.markdown-content :deep(td) {
+  border: 1px solid #d9d9d9;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.markdown-content :deep(th) {
+  background: #fafafa;
+  font-weight: 600;
+}
+
+/* 引用块 */
+.markdown-content :deep(blockquote) {
+  border-left: 4px solid #1890ff;
+  background: #f5f5f5;
+  padding: 12px 16px;
+  margin: 12px 0;
+  color: #595959;
+}
+
+/* 链接 */
+.markdown-content :deep(a) {
+  color: #1890ff;
+  text-decoration: none;
+}
+
+.markdown-content :deep(a:hover) {
+  text-decoration: underline;
+}
+
+/* 图片 */
+.markdown-content :deep(img) {
+  max-width: 100%;
+  border-radius: 4px;
+  margin: 8px 0;
+}
+
+/* 水平分割线 */
+.markdown-content :deep(hr) {
+  border: none;
+  border-top: 1px solid #d9d9d9;
+  margin: 16px 0;
+}
+
+.message-time {
+  font-size: 12px;
+  color: #8c8c8c;
+  padding: 0 8px;
+}
+
+.loading-dots {
+  display: flex;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.loading-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #595959;
+  animation: bounce 1.4s infinite ease-in-out both;
+}
+
+.loading-dots span:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.loading-dots span:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+@keyframes bounce {
+  0%, 80%, 100% {
+    transform: scale(0);
+  }
+  40% {
+    transform: scale(1);
+  }
+}
+
+/* 输入区 */
+.input-area {
+  padding: 16px 24px;
+  border-top: 1px solid #e8e8e8;
+  background: #fafafa;
+}
+
+.input-actions {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* 右侧网页展示区 */
+.preview-section {
+  width: 50%;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.preview-header {
+  height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid #e8e8e8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fafafa;
+}
+
+.preview-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #262626;
+}
+
+.preview-content {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+.preview-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+/* 应用详情弹窗样式 */
+.app-detail-content {
+  padding: 12px 0;
+}
+
+.detail-item {
+  display: flex;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.detail-label {
+  min-width: 100px;
+  font-weight: 500;
+  color: #595959;
+}
+
+.detail-value {
+  flex: 1;
+  color: #262626;
+}
+
+.detail-actions {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid #f0f0f0;
+  display: flex;
+  justify-content: center;
+}
+
+/* 响应式设计 */
+@media (max-width: 1200px) {
+  .content-area {
+    flex-direction: column;
+  }
+
+  .chat-section {
+    height: 50vh;
+  }
+
+  .preview-section {
+    width: 100%;
+    height: 50vh;
+  }
+}
+
+@media (max-width: 768px) {
+  .top-bar {
+    padding: 0 16px;
+  }
+
+  .app-name {
+    font-size: 16px;
+  }
+
+  .content-area {
+    padding: 12px;
+  }
+
+  .messages-area {
+    padding: 16px;
+  }
+
+  .input-area {
+    padding: 12px 16px;
+  }
+
+  .message-bubble {
+    max-width: 85%;
+  }
+}
+</style>
+

@@ -11,19 +11,25 @@ let firstFetchLoginUser = true
 router.beforeEach(async (to, from, next) => {
   const loginUserStore = useLoginUserStore()
   let loginUser = loginUserStore.loginUser
+  
   // 确保页面刷新，首次加载时，能够等后端返回用户信息后再校验权限
   if (firstFetchLoginUser) {
     await loginUserStore.fetchLoginUser()
     loginUser = loginUserStore.loginUser
     firstFetchLoginUser = false
   }
+  
   const toUrl = to.fullPath
+  
+  // 只有访问管理员页面时才需要登录且需要管理员权限
   if (toUrl.startsWith('/admin')) {
-    if (!loginUser || loginUser.userRole !== 'admin') {
-      message.error('没有权限')
+    if (!loginUser || !loginUser.id || loginUser.userRole !== 'admin') {
+      message.error('没有权限，请先登录管理员账号')
       next(`/user/login?redirect=${to.fullPath}`)
       return
     }
   }
+  
+  // 其他页面允许未登录用户访问
   next()
 })

@@ -26,9 +26,11 @@ myAxios.interceptors.response.use(
     const { data } = response
     // 未登录
     if (data.code === 40100) {
-      // 不是获取用户信息的请求，并且用户目前不是已经在用户登录页面，则跳转到登录页面
+      // 不是获取用户信息的请求，不是获取精选应用的请求，并且用户目前不是已经在用户登录页面，则跳转到登录页面
+      // 允许未登录用户查看精选应用列表
       if (
         !response.request.responseURL.includes('user/get/login') &&
+        !response.request.responseURL.includes('app/good/list') &&
         !window.location.pathname.includes('/user/login')
       ) {
         message.warning('请先登录')

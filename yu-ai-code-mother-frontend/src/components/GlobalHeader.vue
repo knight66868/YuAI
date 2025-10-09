@@ -69,6 +69,11 @@ const menuItems = [
     key: '/admin/userManage',
     label: '用户管理',
     adminOnly: true
+  },
+  {
+    key: '/admin/appManage',
+    label: '应用管理',
+    adminOnly: true
   }
 ]
 
