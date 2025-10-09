@@ -136,37 +136,23 @@
           <a-tooltip :title="inputDisabledTip">
             <a-textarea
               v-model:value="userMessage"
-              placeholder="描述详细需求，可以一步步写出更好效果"
+              placeholder="请描述你想生成的网站，越详细效果越好哦"
               :rows="3"
-              :maxlength="500"
+              :maxlength="2000"
               show-count
               @pressEnter="handleSend"
               :disabled="sending || !canEdit"
             />
           </a-tooltip>
           <div class="input-actions">
-            <a-space>
-              <a-button :disabled="!canEdit">
-                <UploadOutlined />
-                上传
-              </a-button>
-              <a-button :disabled="!canEdit">
-                <EditOutlined />
-                编辑
-              </a-button>
-              <a-button :disabled="!canEdit">
-                <ThunderboltOutlined />
-                优化
-              </a-button>
-              <a-button
-                type="primary"
-                :loading="sending"
-                @click="handleSend"
-                :disabled="!userMessage.trim() || sending || !canEdit"
-              >
-                发送
-              </a-button>
-            </a-space>
+            <a-button
+              type="primary"
+              :loading="sending"
+              @click="handleSend"
+              :disabled="!userMessage.trim() || sending || !canEdit"
+            >
+              发送
+            </a-button>
           </div>
         </div>
       </div>
@@ -224,9 +210,6 @@ import {
   AppstoreOutlined,
   RocketOutlined,
   UserOutlined,
-  UploadOutlined,
-  EditOutlined,
-  ThunderboltOutlined,
   ReloadOutlined,
   LinkOutlined,
   FileTextOutlined,
@@ -587,7 +570,7 @@ onMounted(() => {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #f5f5f5;
+  background: transparent;
 }
 
 /* 顶部栏 */
@@ -623,20 +606,21 @@ onMounted(() => {
 .content-area {
   flex: 1;
   display: flex;
-  gap: 16px;
-  padding: 16px;
+  gap: 0;
+  padding: 0;
   min-height: 0;
 }
 
 /* 左侧对话区 */
 .chat-section {
-  flex: 1;
+  flex: 2;
   display: flex;
   flex-direction: column;
   background: white;
-  border-radius: 8px;
+  border-radius: 0;
   overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow: none;
+  border-right: 1px solid #e8e8e8;
 }
 
 .messages-area {
@@ -871,13 +855,13 @@ onMounted(() => {
 
 /* 右侧网页展示区 */
 .preview-section {
-  width: 50%;
+  flex: 3;
   display: flex;
   flex-direction: column;
   background: white;
-  border-radius: 8px;
+  border-radius: 0;
   overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow: none;
 }
 
 .preview-header {

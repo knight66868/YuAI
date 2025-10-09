@@ -32,7 +32,8 @@ body {
     sans-serif;
   line-height: 1.5;
   color: #333;
-  background-color: #f5f5f5;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+  background-attachment: fixed;
   font-size: 14px;
 }
 

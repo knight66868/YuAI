@@ -3,7 +3,8 @@
     <div class="header-container">
       <!-- Logo 和标题区域 -->
       <div class="logo-section">
-        <img src="@/assets/yuai.png" alt="YuAI Logo" class="logo" />
+        <img src="https://tse1.mm.bing.net/th/id/OIP.QEjcU3mDfY_QHOc0_UQK1AHaHZ?cb=12&pid=ImgDet&w=198&h=198&c=7&dpr=1.8&o=7&rm=3"
+             alt="YuAI Logo" class="logo" />
         <span class="site-title">YuAI 智能平台</span>
       </div>
 
@@ -87,7 +88,7 @@ const filteredMenuItems = computed(() => {
     // 如果有adminOnly标识，只有管理员能看到
     return loginUserStore.loginUser.userRole === 'admin'
   })
-  
+
   // 转换为Ant Design Vue需要的格式
   return allowedItems.map(item => ({
     key: item.key,
@@ -124,16 +125,16 @@ const doLogout = async () => {
 <style scoped>
 .global-header {
   width: 100%;
-  background: #fff;
+  background: transparent;
 }
 
 .header-container {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  max-width: 1200px;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 32px;
   height: 64px;
 }
 
@@ -153,7 +154,8 @@ const doLogout = async () => {
 .site-title {
   font-size: 20px;
   font-weight: 600;
-  color: #1890ff;
+  color: white;
+  text-shadow: 1px 2px 4px rgba(0, 0, 0, 0.2);
 }
 
 .menu-section {
@@ -171,6 +173,26 @@ const doLogout = async () => {
   min-width: 200px;
 }
 
+.header-menu :deep(.ant-menu-item) {
+  color: rgba(255, 255, 255, 0.85);
+  font-weight: 500;
+}
+
+.header-menu :deep(.ant-menu-item:hover) {
+  color: white;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.header-menu :deep(.ant-menu-item-selected) {
+  color: white;
+  background: rgba(255, 255, 255, 0.2);
+  font-weight: 600;
+}
+
+.header-menu :deep(.ant-menu-item-selected::after) {
+  border-bottom-color: white;
+}
+
 .header-menu :deep(.ant-menu-overflow-item) {
   display: flex !important;
 }
@@ -184,6 +206,27 @@ const doLogout = async () => {
   min-width: 120px;
 }
 
+.user-section :deep(.ant-space),
+.user-section :deep(.ant-avatar),
+.user-section :deep(span) {
+  color: white;
+  font-weight: 500;
+}
+
+.user-section :deep(.ant-btn-primary) {
+  background: white;
+  border-color: white;
+  color: #667eea;
+  font-weight: 600;
+}
+
+.user-section :deep(.ant-btn-primary:hover) {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(255, 255, 255, 0.9);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
 /* 响应式设计 */
 @media (max-width: 992px) {
   .header-container {
@@ -194,7 +237,7 @@ const doLogout = async () => {
     margin: 0 16px;
     min-width: 200px;
   }
-  
+
   .logo-section {
     min-width: 150px;
   }
@@ -218,11 +261,11 @@ const doLogout = async () => {
     margin: 0 8px;
     min-width: 150px;
   }
-  
+
   .logo-section {
     min-width: 120px;
   }
-  
+
   .site-title {
     display: none; /* 在小屏幕上隐藏标题文字，保留菜单 */
   }
@@ -242,12 +285,12 @@ const doLogout = async () => {
     height: 28px;
     margin-right: 8px;
   }
-  
+
   .menu-section {
     margin: 0 4px;
     min-width: 120px;
   }
-  
+
   .logo-section {
     min-width: 60px;
   }

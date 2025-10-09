@@ -3,54 +3,43 @@
     <!-- 网站标题和提示词输入区 -->
     <div class="header-section">
       <div class="title-area">
-        <h1 class="main-title">一句话 🐱 呈所想</h1>
-        <p class="subtitle">与 AI 对话轻松创建应用和网站</p>
+        <h1 class="main-title">AI 应用生成平台</h1>
+        <p class="subtitle">一句话轻松创建网站应用</p>
       </div>
 
       <div class="input-section">
-        <a-card :bordered="false" class="input-card">
+        <div class="input-container">
           <a-textarea
             v-model:value="userPrompt"
-            placeholder="使用 NoCode 创建一个高效的小工具,帮我计算......"
+            placeholder="帮我创建个人博客网站"
             :rows="4"
-            :maxlength="500"
+            :maxlength="2000"
             show-count
             class="prompt-input"
           />
-          <div class="action-buttons">
-            <a-space>
-              <a-button type="default" size="large">
-                <UploadOutlined />
-                上传
-              </a-button>
-              <a-button type="default" size="large">
-                <ThunderboltOutlined />
-                优化
-              </a-button>
-              <a-button
-                type="primary"
-                size="large"
-                :loading="creating"
-                @click="handleCreate"
-                :disabled="!userPrompt.trim()"
-              >
-                <ArrowUpOutlined />
-              </a-button>
-            </a-space>
-          </div>
+          <a-button
+            type="primary"
+            size="large"
+            class="submit-button"
+            :loading="creating"
+            @click="handleCreate"
+            :disabled="!userPrompt.trim()"
+          >
+            <ArrowUpOutlined />
+          </a-button>
+        </div>
 
-          <!-- 快捷标签 -->
-          <div class="quick-tags">
-            <a-tag
-              v-for="tag in quickTags"
-              :key="tag"
-              class="tag-item"
-              @click="userPrompt = tag"
-            >
-              {{ tag }}
-            </a-tag>
+        <!-- 快捷标签 -->
+        <div class="quick-tags">
+          <div
+            v-for="tag in quickTags"
+            :key="tag.title"
+            class="tag-item"
+            @click="userPrompt = tag.prompt"
+          >
+            {{ tag.title }}
           </div>
-        </a-card>
+        </div>
       </div>
     </div>
 
@@ -235,8 +224,6 @@ import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import {
-  UploadOutlined,
-  ThunderboltOutlined,
   ArrowUpOutlined,
   AppstoreOutlined,
 } from '@ant-design/icons-vue'
@@ -258,10 +245,22 @@ const creating = ref(false)
 
 // 快捷标签
 const quickTags = [
-  '波普风电商页面',
-  '企业网站',
-  '电商运营后台',
-  '暗黑话题社区',
+  {
+    title: '个人博客网站',
+    prompt: '帮我创建一个个人博客网站，包含首页、文章列表页和文章详情页。首页展示最新文章和个人简介，使用现代化的卡片式布局。文章列表支持分类筛选，文章详情页支持 Markdown 渲染。整体采用简洁优雅的设计风格，配色以蓝白为主。'
+  },
+  {
+    title: '企业官网',
+    prompt: '帮我创建一个企业官网，包含公司介绍、产品展示、新闻动态和联系我们等页面。首页要有大气的轮播图和公司核心业务介绍，产品展示采用网格布局，新闻动态按时间倒序展示。整体风格要商务专业，配色以深蓝和金色为主。'
+  },
+  {
+    title: '在线简历',
+    prompt: '帮我创建一个在线个人简历网站，包含个人信息、工作经历、项目经验、技能特长等模块。采用单页设计，各模块之间有平滑滚动效果。整体风格要现代简约，突出个人特色，配色可以用渐变色。要有响应式设计，支持手机和电脑浏览。'
+  },
+  {
+    title: '产品落地页',
+    prompt: '帮我创建一个产品落地页（Landing Page），用于推广一款 SaaS 产品。需要包含产品亮点介绍、功能特性展示、价格方案对比、用户评价和注册表单。采用长页面设计，视觉冲击力强，配色鲜艳活泼，有明显的 CTA 按钮引导用户注册。'
+  },
 ]
 
 // 我的应用
@@ -419,81 +418,109 @@ onMounted(() => {
 <style scoped>
 .home-page {
   min-height: 100vh;
-  background: linear-gradient(180deg, #e0f7fa 0%, #ffffff 50%, #e1f5fe 100%);
-  padding: 0 0 40px 0;
+  background: transparent;
+  padding: 0;
+  width: 100%;
 }
 
 /* 头部区域 */
 .header-section {
-  background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
-  padding: 60px 24px 100px;
+  padding: 80px 24px 120px;
   text-align: center;
   position: relative;
+  width: 100%;
 }
 
 .title-area {
-  margin-bottom: 40px;
+  margin-bottom: 48px;
 }
 
 .main-title {
-  font-size: 56px;
+  font-size: 64px;
   font-weight: bold;
   color: white;
   margin: 0 0 16px 0;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+  text-shadow: 2px 4px 8px rgba(0, 0, 0, 0.2);
+  letter-spacing: 2px;
 }
 
 .subtitle {
-  font-size: 20px;
+  font-size: 22px;
   color: rgba(255, 255, 255, 0.95);
   margin: 0;
+  font-weight: 300;
 }
 
 .input-section {
   max-width: 900px;
   margin: 0 auto;
-  transform: translateY(50px);
 }
 
-.input-card {
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+.input-container {
+  background: white;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.2);
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
 }
 
 .prompt-input {
+  flex: 1;
   font-size: 16px;
   resize: none;
+  border: none;
+  box-shadow: none;
 }
 
-.action-buttons {
-  margin-top: 16px;
+.prompt-input:focus {
+  box-shadow: none;
+}
+
+.submit-button {
+  flex-shrink: 0;
+  height: 48px;
+  width: 48px;
+  border-radius: 50%;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  padding: 0;
 }
 
 .quick-tags {
-  margin-top: 16px;
+  margin-top: 24px;
   display: flex;
-  gap: 8px;
+  gap: 12px;
   flex-wrap: wrap;
+  justify-content: center;
 }
 
 .tag-item {
   cursor: pointer;
   font-size: 14px;
-  padding: 4px 12px;
+  padding: 8px 16px;
+  background: rgba(255, 255, 255, 0.25);
+  color: white;
+  border-radius: 20px;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   transition: all 0.3s;
+  font-weight: 500;
 }
 
 .tag-item:hover {
-  transform: scale(1.05);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  background: rgba(255, 255, 255, 0.35);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
 /* 内容区域 */
 .section {
   max-width: 1400px;
-  margin: 80px auto 40px;
+  margin: 40px auto 40px;
   padding: 0 24px;
 }
 
@@ -504,15 +531,18 @@ onMounted(() => {
 .section-title {
   font-size: 32px;
   font-weight: bold;
-  color: #262626;
+  color: white;
   margin: 0;
+  text-shadow: 1px 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .content-card {
   border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
   min-height: 400px;
   position: relative;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
 }
 
 /* 应用卡片 */
@@ -649,7 +679,45 @@ onMounted(() => {
 /* 响应式设计 */
 @media (max-width: 768px) {
   .main-title {
-    font-size: 36px;
+    font-size: 42px;
+    letter-spacing: 1px;
+  }
+
+  .subtitle {
+    font-size: 18px;
+  }
+
+  .header-section {
+    padding: 60px 16px 100px;
+  }
+
+  .input-container {
+    padding: 20px;
+  }
+
+  .section {
+    margin: 32px auto 24px;
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 28px;
+  }
+
+  .app-cover {
+    height: 160px;
+  }
+
+  .submit-button {
+    height: 44px;
+    width: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  .main-title {
+    font-size: 32px;
+    letter-spacing: 0;
   }
 
   .subtitle {
@@ -657,47 +725,26 @@ onMounted(() => {
   }
 
   .header-section {
-    padding: 40px 16px 80px;
+    padding: 40px 12px 80px;
+  }
+
+  .input-container {
+    padding: 16px;
+    flex-direction: column;
+  }
+
+  .submit-button {
+    width: 100%;
+    border-radius: 8px;
   }
 
   .section {
-    margin: 60px auto 24px;
-    padding: 0 16px;
-  }
-
-  .section-title {
-    font-size: 24px;
-  }
-
-  .app-cover {
-    height: 160px;
-  }
-}
-
-@media (max-width: 480px) {
-  .main-title {
-    font-size: 28px;
-  }
-
-  .subtitle {
-    font-size: 14px;
-  }
-
-  .header-section {
-    padding: 32px 12px 70px;
-  }
-
-  .input-section {
-    transform: translateY(40px);
-  }
-
-  .section {
-    margin: 50px auto 20px;
+    margin: 24px auto 20px;
     padding: 0 12px;
   }
 
   .section-title {
-    font-size: 20px;
+    font-size: 24px;
   }
 
   .app-cover {

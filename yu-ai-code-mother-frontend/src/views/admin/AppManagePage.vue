@@ -402,18 +402,20 @@ onMounted(() => {
 
 <style scoped>
 .app-manage-page {
-  height: 100%;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  padding: 24px;
 }
 
 .page-header {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   color: white;
-  padding: 24px;
-  border-radius: 8px;
+  padding: 32px;
+  border-radius: 12px;
   margin-bottom: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
 }
 
 .page-title {
@@ -433,8 +435,10 @@ onMounted(() => {
 }
 
 .search-card {
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
 }
 
 .search-form {
@@ -461,8 +465,10 @@ onMounted(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
 }
 
 .table-card :deep(.ant-card-body) {

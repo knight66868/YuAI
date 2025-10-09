@@ -29,7 +29,7 @@ import GlobalFooter from '../components/GlobalFooter.vue'
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #f5f5f5;
+  background: transparent;
 }
 
 .layout-header {
@@ -39,14 +39,14 @@ import GlobalFooter from '../components/GlobalFooter.vue'
   height: 64px;
   line-height: 64px;
   padding: 0;
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 
 .main-content {
   flex: 1;
   padding: 0;
-  background: #f5f5f5;
+  background: transparent;
   overflow: auto;
 }
 
@@ -54,32 +54,33 @@ import GlobalFooter from '../components/GlobalFooter.vue'
   min-height: calc(100vh - 64px - 64px); /* 减去头部和底部高度 */
   max-width: 100%;
   margin: 0;
-  padding: 24px;
+  padding: 0;
   background: transparent;
 }
 
 .layout-footer {
   margin-top: auto;
   padding: 0;
-  background: #001529;
+  background: linear-gradient(135deg, #434343 0%, #000000 100%);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.2);
 }
 
 /* 响应式设计 */
 @media (max-width: 1200px) {
   .content-wrapper {
-    padding: 16px;
+    padding: 0;
   }
 }
 
 @media (max-width: 768px) {
   .content-wrapper {
-    padding: 12px;
+    padding: 0;
   }
 }
 
 @media (max-width: 480px) {
   .content-wrapper {
-    padding: 8px;
+    padding: 0;
   }
 }
 
