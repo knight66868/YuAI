@@ -67,6 +67,11 @@ const menuItems = [
     label: '首页'
   },
   {
+    key: '/app/my',
+    label: '我的应用',
+    needLogin: true
+  },
+  {
     key: '/admin/userManage',
     label: '用户管理',
     adminOnly: true
@@ -81,12 +86,16 @@ const menuItems = [
 // 根据用户角色过滤菜单
 const filteredMenuItems = computed(() => {
   const allowedItems = menuItems.filter(item => {
-    // 如果菜单项没有adminOnly标识，所有人都能看到
-    if (!item.adminOnly) {
-      return true
+    // 如果有 adminOnly 标识，只有管理员能看到
+    if (item.adminOnly) {
+      return loginUserStore.loginUser.userRole === 'admin'
     }
-    // 如果有adminOnly标识，只有管理员能看到
-    return loginUserStore.loginUser.userRole === 'admin'
+    // 如果有 needLogin 标识，只有登录用户能看到
+    if (item.needLogin) {
+      return loginUserStore.loginUser && loginUserStore.loginUser.id
+    }
+    // 其他菜单项所有人都能看到
+    return true
   })
 
   // 转换为Ant Design Vue需要的格式

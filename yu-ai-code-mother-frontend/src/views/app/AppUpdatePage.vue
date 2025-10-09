@@ -35,20 +35,20 @@
               />
             </a-form-item>
 
+            <!-- 应用封面 -->
+            <a-form-item label="应用封面">
+              <a-input
+                v-model:value="formData.cover"
+                placeholder="请输入封面图片URL"
+                :maxlength="500"
+              />
+              <div v-if="formData.cover" class="cover-preview">
+                <img :src="formData.cover" alt="封面预览" />
+              </div>
+            </a-form-item>
+
             <!-- 管理员专属字段 -->
             <template v-if="isAdmin">
-              <!-- 应用封面 -->
-              <a-form-item label="应用封面">
-                <a-input
-                  v-model:value="formData.cover"
-                  placeholder="请输入封面图片URL"
-                  :maxlength="500"
-                />
-                <div v-if="formData.cover" class="cover-preview">
-                  <img :src="formData.cover" alt="封面预览" />
-                </div>
-              </a-form-item>
-
               <!-- 优先级 -->
               <a-form-item label="优先级">
                 <a-input-number
@@ -206,10 +206,11 @@ const handleSubmit = async () => {
         priority: formData.value.priority,
       })
     } else {
-      // 普通用户更新（只能更新应用名称）
+      // 普通用户更新（可以更新应用名称和封面）
       res = await updateApp({
         id: formData.value.id,
         appName: formData.value.appName,
+        cover: formData.value.cover,
       })
     }
 

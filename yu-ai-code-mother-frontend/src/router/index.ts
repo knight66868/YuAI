@@ -6,6 +6,7 @@ import UserManagePage from '@/views/admin/UserManagePage.vue'
 import AppChatPage from '@/views/app/AppChatPage.vue'
 import AppUpdatePage from '@/views/app/AppUpdatePage.vue'
 import AppManagePage from '@/views/admin/AppManagePage.vue'
+import MyAppsPage from '@/views/app/MyAppsPage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -44,6 +45,11 @@ const router = createRouter({
       path: '/app/update',
       name: '编辑应用',
       component: AppUpdatePage,
+    },
+    {
+      path: '/app/my',
+      name: '我的应用',
+      component: MyAppsPage,
     },
   ],
 })
