@@ -237,6 +237,7 @@ import { useLoginUserStore } from '@/stores/LoginUser'
 import { marked } from 'marked'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/monokai.css'
+import { API_BASE_URL, PREVIEW_BASE_URL } from '@/config'
 
 const route = useRoute()
 const router = useRouter()
@@ -376,8 +377,7 @@ const callAIGenerate = async (msg: string) => {
 
   try {
     const appId = appInfo.value.id
-    const baseUrl = 'http://localhost:8123/api'
-    const url = `${baseUrl}/app/chat/gen/code?appId=${appId}&message=${encodeURIComponent(msg)}`
+    const url = `${API_BASE_URL}/app/chat/gen/code?appId=${appId}&message=${encodeURIComponent(msg)}`
 
     // 使用 fetch API 替代 EventSource，以支持携带认证 cookie
     const response = await fetch(url, {
@@ -417,7 +417,7 @@ const callAIGenerate = async (msg: string) => {
         
         // 设置预览URL
         if (appInfo.value?.codeGenType && appInfo.value?.id) {
-          previewUrl.value = `http://localhost:8123/api/static/${appInfo.value.codeGenType}_${appInfo.value.id}/`
+          previewUrl.value = `${PREVIEW_BASE_URL}/static/${appInfo.value.codeGenType}_${appInfo.value.id}/`
         }
         
         sending.value = false

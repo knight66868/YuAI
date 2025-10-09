@@ -91,16 +91,20 @@
                   </div>
                 </div>
               </template>
-              <a-card-meta>
-                <template #title>
+              
+              <!-- 卡片内容：左右布局 -->
+              <div class="card-body">
+                <div class="user-avatar-section">
+                  <a-avatar :size="48" :src="loginUserStore.loginUser.userAvatar">
+                    {{ loginUserStore.loginUser.userName?.[0] || 'U' }}
+                  </a-avatar>
+                </div>
+                <div class="app-info-section">
                   <div class="app-title">{{ app.appName || '未命名应用' }}</div>
-                </template>
-                <template #description>
-                  <div class="app-info">
-                    <div class="app-time">创建于 {{ formatTime(app.createTime) }}</div>
-                  </div>
-                </template>
-              </a-card-meta>
+                  <div class="user-name">{{ loginUserStore.loginUser.userName || '未知用户' }}</div>
+                </div>
+              </div>
+
               <template #actions>
                 <a-button type="primary" @click="goToChat(app.id, true)">
                   查看对话
@@ -169,27 +173,23 @@
                   </div>
                 </div>
               </template>
-              <a-card-meta>
-                <template #title>
+              
+              <!-- 卡片内容：左右布局 -->
+              <div class="card-body">
+                <div class="user-avatar-section">
+                  <a-avatar
+                    :size="48"
+                    :src="app.user?.userAvatar"
+                  >
+                    {{ app.user?.userName?.[0] || 'U' }}
+                  </a-avatar>
+                </div>
+                <div class="app-info-section">
                   <div class="app-title">{{ app.appName || '未命名应用' }}</div>
-                </template>
-                <template #description>
-                  <div class="app-info">
-                    <a-space>
-                      <a-avatar
-                        v-if="app.user"
-                        :size="24"
-                        :src="app.user.userAvatar"
-                      >
-                        {{ app.user.userName?.[0] || 'U' }}
-                      </a-avatar>
-                      <span class="author-name">
-                        {{ app.user?.userName || '未知作者' }}
-                      </span>
-                    </a-space>
-                  </div>
-                </template>
-              </a-card-meta>
+                  <div class="user-name">{{ app.user?.userName || '未知用户' }}</div>
+                </div>
+              </div>
+
               <template #actions>
                 <a-button type="primary" @click="goToChat(app.id, true)">
                   查看对话
@@ -242,6 +242,7 @@ import {
 } from '@ant-design/icons-vue'
 import { addApp, listMyAppVoByPage, listGoodAppVoByPage } from '@/api/appController'
 import { useLoginUserStore } from '@/stores/LoginUser'
+import { DEPLOY_BASE_URL } from '@/config'
 
 const router = useRouter()
 const loginUserStore = useLoginUserStore()
@@ -383,7 +384,7 @@ const goToChat = (appId?: number, isView: boolean = false) => {
 // 打开部署的作品
 const openDeployedApp = (deployKey: string) => {
   if (!deployKey) return
-  const url = `http://localhost/${deployKey}`
+  const url = `${DEPLOY_BASE_URL}/${deployKey}`
   window.open(url, '_blank')
 }
 
@@ -563,10 +564,45 @@ onMounted(() => {
   height: 100%;
 }
 
+/* 移除card的默认padding，使用自定义布局 */
+.app-card :deep(.ant-card-body) {
+  padding: 0;
+}
+
+/* 卡片内容左右布局 */
+.card-body {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 16px;
+  min-height: 80px;
+}
+
+.user-avatar-section {
+  flex-shrink: 0;
+}
+
+.app-info-section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
 .app-title {
   font-size: 16px;
   font-weight: 600;
   color: #262626;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
+.user-name {
+  font-size: 13px;
+  color: #8c8c8c;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
