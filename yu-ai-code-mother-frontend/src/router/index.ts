@@ -6,6 +6,7 @@ import UserManagePage from '@/views/admin/UserManagePage.vue'
 import AppChatPage from '@/views/app/AppChatPage.vue'
 import AppUpdatePage from '@/views/app/AppUpdatePage.vue'
 import AppManagePage from '@/views/admin/AppManagePage.vue'
+import ChatHistoryManagePage from '@/views/admin/ChatHistoryManagePage.vue'
 import MyAppsPage from '@/views/app/MyAppsPage.vue'
 
 const router = createRouter({
@@ -35,6 +36,11 @@ const router = createRouter({
       path: '/admin/appManage',
       name: '应用管理',
       component: AppManagePage,
+    },
+    {
+      path: '/admin/chatHistoryManage',
+      name: '对话管理',
+      component: ChatHistoryManagePage,
     },
     {
       path: '/app/chat',

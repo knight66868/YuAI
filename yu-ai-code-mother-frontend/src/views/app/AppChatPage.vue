@@ -86,14 +86,30 @@
       <div class="chat-section">
         <!-- 消息区域 -->
         <div class="messages-area" ref="messagesContainer">
+          <!-- 加载更多历史消息按钮 -->
+          <div v-if="hasMoreHistory" class="load-more-section">
+            <a-button
+              @click="loadMoreHistory"
+              :loading="loadingHistory"
+              size="small"
+              type="link"
+            >
+              加载更多历史消息
+            </a-button>
+          </div>
+          
           <div
             v-for="(msg, index) in messages"
             :key="index"
             :class="['message-item', msg.role === 'user' ? 'user-message' : 'ai-message']"
           >
             <div class="message-avatar">
-              <a-avatar v-if="msg.role === 'user'" :size="36">
-                <UserOutlined />
+              <a-avatar 
+                v-if="msg.role === 'user'" 
+                :size="36"
+                :src="loginUserStore.loginUser?.userAvatar"
+              >
+                {{ loginUserStore.loginUser?.userName?.[0] || 'U' }}
               </a-avatar>
               <a-avatar v-else :size="36" :style="{ background: '#52c41a' }">
                 AI
@@ -216,6 +232,7 @@ import {
   DeleteOutlined,
 } from '@ant-design/icons-vue'
 import { getAppVoById, deployApp, deleteApp } from '@/api/appController'
+import { listAppChatHistory } from '@/api/chatHistoryController'
 import { useLoginUserStore } from '@/stores/LoginUser'
 import { marked } from 'marked'
 import hljs from 'highlight.js'
@@ -293,6 +310,12 @@ const userMessage = ref('')
 const sending = ref(false)
 const messagesContainer = ref<HTMLDivElement>()
 
+// 历史消息加载相关
+const loadingHistory = ref(false)
+const hasMoreHistory = ref(false)
+const lastCreateTime = ref<string>()
+const historyLoaded = ref(false)
+
 // 部署相关
 const deploying = ref(false)
 const deployedUrl = ref('')
@@ -304,6 +327,70 @@ const codeGenerationCompleted = ref(false)
 // 应用详情弹窗
 const appDetailVisible = ref(false)
 
+// 加载历史对话消息
+const loadChatHistory = async (isLoadMore = false) => {
+  if (!appInfo.value?.id) return
+  
+  loadingHistory.value = true
+  
+  try {
+    const params: API.listAppChatHistoryParams = {
+      appId: appInfo.value.id,
+      pageSize: 10,
+    }
+    
+    // 如果是加载更多，传入最后一条消息的创建时间
+    if (isLoadMore && lastCreateTime.value) {
+      params.lastCreateTime = lastCreateTime.value
+    }
+    
+    const res = await listAppChatHistory(params)
+    
+    if (res.data.code === 200 && res.data.data) {
+      const records = res.data.data.records || []
+      
+      // 将历史消息转换为 Message 格式（按时间升序）
+      const historyMessages: Message[] = records
+        .map((record: API.ChatHistory) => ({
+          role: record.messageType === 'user' ? 'user' : 'ai',
+          content: record.message || '',
+          time: record.createTime ? dayjs(record.createTime).format('HH:mm') : '',
+        }))
+        .reverse() // 反转数组，使其按创建时间升序
+      
+      if (isLoadMore) {
+        // 加载更多时，添加到消息列表开头
+        messages.value = [...historyMessages, ...messages.value]
+      } else {
+        // 首次加载，直接设置
+        messages.value = historyMessages
+      }
+      
+      // 更新游标（最早的一条消息的创建时间）
+      if (records.length > 0) {
+        lastCreateTime.value = records[records.length - 1].createTime
+      }
+      
+      // 判断是否还有更多历史消息
+      hasMoreHistory.value = records.length >= 10
+      
+      historyLoaded.value = true
+    } else {
+      message.error('加载历史消息失败: ' + (res.data.message || '未知错误'))
+    }
+  } catch (error) {
+    message.error('加载历史消息失败')
+    console.error(error)
+  } finally {
+    loadingHistory.value = false
+  }
+}
+
+// 加载更多历史消息
+const loadMoreHistory = async () => {
+  await loadChatHistory(true)
+}
+
 // 获取应用信息
 const loadAppInfo = async () => {
   const appId = route.query.id
@@ -313,22 +400,17 @@ const loadAppInfo = async () => {
     return
   }
 
-  // 判断是否为查看模式
-  const isViewMode = route.query.view === '1'
-
   try {
     const res = await getAppVoById({ id: appId })
     if (res.data.code === 200 && res.data.data) {
       appInfo.value = res.data.data
 
-      // 如果是查看模式，不自动发送消息
-      if (isViewMode) {
-        // 查看模式：不自动发送消息
-        return
-      }
+      // 加载历史对话消息
+      await loadChatHistory()
 
-      // 如果有初始提示词，自动发送第一条消息
-      if (appInfo.value.initPrompt && messages.value.length === 0) {
+      // 判断是否需要自动发送初始消息
+      // 条件：是自己的 app，并且没有对话历史
+      if (isOwner.value && appInfo.value.initPrompt && messages.value.length === 0) {
         // 添加用户消息
         messages.value.push({
           role: 'user',
@@ -338,6 +420,14 @@ const loadAppInfo = async () => {
 
         // 自动调用AI生成
         await callAIGenerate(appInfo.value.initPrompt)
+      }
+
+      // 判断是否需要展示网站
+      // 条件：代码生成已完成 或 有至少 2 条对话记录
+      if (codeGenerationCompleted.value || messages.value.length >= 2) {
+        if (appInfo.value.codeGenType && appInfo.value.id) {
+          previewUrl.value = `${PREVIEW_BASE_URL}/static/${appInfo.value.codeGenType}_${appInfo.value.id}/`
+        }
       }
     } else {
       message.error('获取应用信息失败: ' + (res.data.message || '未知错误'))
@@ -468,8 +558,9 @@ const handleSend = async () => {
 const handleDeploy = async () => {
   if (!appInfo.value?.id) return
 
-  if (!codeGenerationCompleted.value) {
-    message.warning('请等待代码生成完成后再部署')
+  // 如果代码未生成完成，且没有历史对话记录（说明从未生成过代码），则提示用户
+  if (!codeGenerationCompleted.value && messages.value.length < 2) {
+    message.warning('请先生成代码后再部署')
     return
   }
 
@@ -630,6 +721,12 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.load-more-section {
+  text-align: center;
+  padding: 8px 0;
+  margin-bottom: 8px;
 }
 
 .message-item {
