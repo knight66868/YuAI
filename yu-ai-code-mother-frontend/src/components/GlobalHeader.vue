@@ -228,17 +228,18 @@ const doLogout = async () => {
 }
 
 .user-section :deep(.ant-btn-primary) {
-  background: white;
-  border-color: white;
-  color: #667eea;
+  background: rgba(255, 255, 255, 0.2);
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  color: white;
   font-weight: 600;
+  backdrop-filter: blur(10px);
 }
 
 .user-section :deep(.ant-btn-primary:hover) {
-  background: rgba(255, 255, 255, 0.9);
-  border-color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.3);
+  border-color: white;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
 /* 响应式设计 */

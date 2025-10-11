@@ -19,7 +19,7 @@
             :disabled="!appInfo?.id"
           >
             <RocketOutlined />
-            部署按钮
+            部署
           </a-button>
         </a-space>
       </div>
@@ -83,7 +83,7 @@
     <!-- 核心内容区域 -->
     <div class="content-area">
       <!-- 左侧对话区 -->
-      <div class="chat-section">
+      <div class="chat-section" :style="{ flex: `0 0 ${chatWidth}px` }">
         <!-- 消息区域 -->
         <div class="messages-area" ref="messagesContainer">
           <!-- 加载更多历史消息按钮 -->
@@ -97,15 +97,15 @@
               加载更多历史消息
             </a-button>
           </div>
-          
+
           <div
             v-for="(msg, index) in messages"
             :key="index"
             :class="['message-item', msg.role === 'user' ? 'user-message' : 'ai-message']"
           >
             <div class="message-avatar">
-              <a-avatar 
-                v-if="msg.role === 'user'" 
+              <a-avatar
+                v-if="msg.role === 'user'"
                 :size="36"
                 :src="loginUserStore.loginUser?.userAvatar"
               >
@@ -173,8 +173,16 @@
         </div>
       </div>
 
+      <!-- 可拖拽的分隔条 -->
+      <div
+        class="resizer"
+        @mousedown="startResize"
+      >
+        <div class="resizer-line"></div>
+      </div>
+
       <!-- 右侧网页展示区 -->
-      <div class="preview-section">
+      <div class="preview-section" :style="{ flex: 1 }">
         <div class="preview-header">
           <span class="preview-title">生成后的网页展示</span>
           <a-space>
@@ -230,6 +238,7 @@ import {
   LinkOutlined,
   FileTextOutlined,
   DeleteOutlined,
+  EditOutlined,
 } from '@ant-design/icons-vue'
 import { getAppVoById, deployApp, deleteApp } from '@/api/appController'
 import { listAppChatHistory } from '@/api/chatHistoryController'
@@ -327,28 +336,32 @@ const codeGenerationCompleted = ref(false)
 // 应用详情弹窗
 const appDetailVisible = ref(false)
 
+// 可调节大小相关
+const chatWidth = ref(600) // 左侧对话区初始宽度
+const isResizing = ref(false)
+
 // 加载历史对话消息
 const loadChatHistory = async (isLoadMore = false) => {
   if (!appInfo.value?.id) return
-  
+
   loadingHistory.value = true
-  
+
   try {
     const params: API.listAppChatHistoryParams = {
       appId: appInfo.value.id,
       pageSize: 10,
     }
-    
+
     // 如果是加载更多，传入最后一条消息的创建时间
     if (isLoadMore && lastCreateTime.value) {
       params.lastCreateTime = lastCreateTime.value
     }
-    
+
     const res = await listAppChatHistory(params)
-    
+
     if (res.data.code === 200 && res.data.data) {
       const records = res.data.data.records || []
-      
+
       // 将历史消息转换为 Message 格式（按时间升序）
       const historyMessages: Message[] = records
         .map((record: API.ChatHistory) => ({
@@ -357,7 +370,7 @@ const loadChatHistory = async (isLoadMore = false) => {
           time: record.createTime ? dayjs(record.createTime).format('HH:mm') : '',
         }))
         .reverse() // 反转数组，使其按创建时间升序
-      
+
       if (isLoadMore) {
         // 加载更多时，添加到消息列表开头
         messages.value = [...historyMessages, ...messages.value]
@@ -365,16 +378,21 @@ const loadChatHistory = async (isLoadMore = false) => {
         // 首次加载，直接设置
         messages.value = historyMessages
       }
-      
+
       // 更新游标（最早的一条消息的创建时间）
       if (records.length > 0) {
         lastCreateTime.value = records[records.length - 1].createTime
       }
-      
+
       // 判断是否还有更多历史消息
       hasMoreHistory.value = records.length >= 10
-      
+
       historyLoaded.value = true
+
+      // 首次加载时，自动滚动到最新消息
+      if (!isLoadMore) {
+        scrollToBottom()
+      }
     } else {
       message.error('加载历史消息失败: ' + (res.data.message || '未知错误'))
     }
@@ -475,7 +493,7 @@ const callAIGenerate = async (msg: string) => {
     // 读取流式数据
     while (true) {
       const { done, value } = await reader.read()
-      
+
       if (done) {
         // 流结束
         if (streamingMessage.value) {
@@ -487,12 +505,12 @@ const callAIGenerate = async (msg: string) => {
           streamingMessage.value = ''
         }
         codeGenerationCompleted.value = true
-        
+
         // 设置预览URL
         if (appInfo.value?.codeGenType && appInfo.value?.id) {
           previewUrl.value = `${PREVIEW_BASE_URL}/static/${appInfo.value.codeGenType}_${appInfo.value.id}/`
         }
-        
+
         sending.value = false
         break
       }
@@ -504,7 +522,7 @@ const callAIGenerate = async (msg: string) => {
       for (const line of lines) {
         if (line.startsWith('data:')) {
           const data = line.substring(5).trim()
-          
+
           // 检查是否是结束事件
           if (line.includes('event:done') || data === '') {
             continue
@@ -608,6 +626,37 @@ const scrollToBottom = () => {
   })
 }
 
+// 开始拖拽调整大小
+const startResize = (e: MouseEvent) => {
+  isResizing.value = true
+  document.addEventListener('mousemove', handleResize)
+  document.addEventListener('mouseup', stopResize)
+  e.preventDefault()
+}
+
+// 拖拽中
+const handleResize = (e: MouseEvent) => {
+  if (!isResizing.value) return
+  
+  // 计算新的宽度（相对于窗口左侧的距离）
+  const newWidth = e.clientX
+  
+  // 设置最小和最大宽度
+  const minWidth = 300
+  const maxWidth = window.innerWidth - 300
+  
+  if (newWidth >= minWidth && newWidth <= maxWidth) {
+    chatWidth.value = newWidth
+  }
+}
+
+// 停止拖拽
+const stopResize = () => {
+  isResizing.value = false
+  document.removeEventListener('mousemove', handleResize)
+  document.removeEventListener('mouseup', stopResize)
+}
+
 // 显示应用详情弹窗
 const showAppDetailModal = () => {
   appDetailVisible.value = true
@@ -617,10 +666,10 @@ const showAppDetailModal = () => {
 const handleEdit = () => {
   if (!appInfo.value?.id) return
   appDetailVisible.value = false
-  
+
   // 判断是否为管理员
   const isAdmin = loginUserStore.loginUser?.userRole === 'admin'
-  
+
   router.push({
     path: '/app/update',
     query: {
@@ -704,7 +753,6 @@ onMounted(() => {
 
 /* 左侧对话区 */
 .chat-section {
-  flex: 2;
   display: flex;
   flex-direction: column;
   background: white;
@@ -712,6 +760,37 @@ onMounted(() => {
   overflow: hidden;
   box-shadow: none;
   border-right: 1px solid #e8e8e8;
+  min-width: 300px;
+  max-width: calc(100% - 300px);
+}
+
+/* 可拖拽的分隔条 */
+.resizer {
+  width: 8px;
+  background: #f0f0f0;
+  cursor: col-resize;
+  position: relative;
+  flex-shrink: 0;
+  transition: background 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.resizer:hover {
+  background: #d9d9d9;
+}
+
+.resizer:active {
+  background: #1890ff;
+}
+
+.resizer-line {
+  width: 2px;
+  height: 40px;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 1px;
+  pointer-events: none;
 }
 
 .messages-area {
@@ -952,13 +1031,13 @@ onMounted(() => {
 
 /* 右侧网页展示区 */
 .preview-section {
-  flex: 3;
   display: flex;
   flex-direction: column;
   background: white;
   border-radius: 0;
   overflow: hidden;
   box-shadow: none;
+  min-width: 300px;
 }
 
 .preview-header {
@@ -1027,6 +1106,12 @@ onMounted(() => {
 
   .chat-section {
     height: 50vh;
+    max-width: 100% !important;
+    flex: 1 !important;
+  }
+
+  .resizer {
+    display: none; /* 在小屏幕上隐藏拖拽条 */
   }
 
   .preview-section {

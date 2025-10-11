@@ -14,6 +14,11 @@ spring:
       port: 6379
       password:
       ttl: 3600
+  #session
+  session:
+      store-type: redis
+      # session超时时间 30天
+      timeout: 2592000
   profiles:
     active: local
 
@@ -21,6 +26,9 @@ server:
   port: 8123
   servlet:
     context-path: /api
+    session:
+      cookie:
+        max-age: 2592000
 # springdoc-openapi项目配置
 springdoc:
   group-configs:
