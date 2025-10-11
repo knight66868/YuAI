@@ -95,7 +95,7 @@
               </div>
 
               <template #actions>
-                <a-button type="primary" @click="goToChat(app.id, true)">
+                <a-button type="primary" @click="goToChat(app.id)">
                   查看对话
                 </a-button>
                 <a-button
@@ -180,11 +180,18 @@
               </div>
 
               <template #actions>
-                <a-button type="primary" @click="goToChat(app.id, true)">
+                <!-- 只有自己的应用才显示"查看对话"按钮 -->
+                <a-button 
+                  v-if="isUserLoggedIn && app.userId === loginUserStore.loginUser.id"
+                  type="primary" 
+                  @click="goToChat(app.id)"
+                >
                   查看对话
                 </a-button>
+                <!-- 显示"查看作品"按钮，对于非自己的应用设为主按钮 -->
                 <a-button
                   v-if="app.deployKey"
+                  :type="(!isUserLoggedIn || app.userId !== loginUserStore.loginUser.id) ? 'primary' : 'default'"
                   @click="openDeployedApp(app.deployKey)"
                 >
                   查看作品
@@ -368,15 +375,11 @@ const loadGoodApps = async () => {
 }
 
 // 跳转到对话页面
-const goToChat = (appId?: number, isView: boolean = false) => {
+const goToChat = (appId?: number) => {
   if (!appId) return
-  const query: any = { id: appId }
-  if (isView) {
-    query.view = '1'
-  }
   router.push({
     path: '/app/chat',
-    query,
+    query: { id: appId },
   })
 }
 

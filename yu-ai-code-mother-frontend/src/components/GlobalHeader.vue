@@ -80,6 +80,11 @@ const menuItems = [
     key: '/admin/appManage',
     label: '应用管理',
     adminOnly: true
+  },
+  {
+    key: '/admin/chatHistoryManage',
+    label: '对话管理',
+    adminOnly: true
   }
 ]
 

@@ -285,7 +285,7 @@ const handleViewChat = (id?: number) => {
   if (!id) return
   router.push({
     path: '/app/chat',
-    query: { id, view: '1' }
+    query: { id }
   })
 }
 
