@@ -247,6 +247,7 @@ import { marked } from 'marked'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/monokai.css'
 import { API_BASE_URL, PREVIEW_BASE_URL } from '@/config'
+import { CodeGenType } from '@/constants/codeGenType.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -443,8 +444,13 @@ const loadAppInfo = async () => {
       // 判断是否需要展示网站
       // 条件：代码生成已完成 或 有至少 2 条对话记录
       if (codeGenerationCompleted.value || messages.value.length >= 2) {
-        if (appInfo.value.codeGenType && appInfo.value.id) {
-          previewUrl.value = `${PREVIEW_BASE_URL}/static/${appInfo.value.codeGenType}_${appInfo.value.id}/`
+        if (appInfo.value?.codeGenType && appInfo.value?.id) {
+          const baseUrl = `${PREVIEW_BASE_URL}/static/${appInfo.value.codeGenType}_${appInfo.value.id}/`
+          if(appInfo.value.codeGenType === CodeGenType.VUE_PROJECT){
+            previewUrl.value = `${baseUrl}dist/index.html`
+          } else {
+            previewUrl.value = `${baseUrl}`
+          }
         }
       }
     } else {
@@ -508,7 +514,12 @@ const callAIGenerate = async (msg: string) => {
 
         // 设置预览URL
         if (appInfo.value?.codeGenType && appInfo.value?.id) {
-          previewUrl.value = `${PREVIEW_BASE_URL}/static/${appInfo.value.codeGenType}_${appInfo.value.id}/`
+          const baseUrl = `${PREVIEW_BASE_URL}/static/${appInfo.value.codeGenType}_${appInfo.value.id}/`
+          if(appInfo.value.codeGenType === CodeGenType.VUE_PROJECT){
+            previewUrl.value = `${baseUrl}dist/index.html`
+          } else {
+            previewUrl.value = `${baseUrl}`
+          }
         }
 
         sending.value = false
@@ -637,14 +648,14 @@ const startResize = (e: MouseEvent) => {
 // 拖拽中
 const handleResize = (e: MouseEvent) => {
   if (!isResizing.value) return
-  
+
   // 计算新的宽度（相对于窗口左侧的距离）
   const newWidth = e.clientX
-  
+
   // 设置最小和最大宽度
   const minWidth = 300
   const maxWidth = window.innerWidth - 300
-  
+
   if (newWidth >= minWidth && newWidth <= maxWidth) {
     chatWidth.value = newWidth
   }

@@ -7,6 +7,7 @@ export enum CodeGenType {
   HTML = 'html',
   MULTI_FILE = 'multi_file',
   FILES = 'files', // 兼容旧数据
+  VUE_PROJECT = 'vue_project',
 }
 
 // 生成类型配置
@@ -29,6 +30,10 @@ export const CODE_GEN_TYPE_MAP: Record<string, CodeGenTypeConfig> = {
     text: '原生多文件模式',
     color: 'green',
   },
+  [CodeGenType.VUE_PROJECT]: {
+    text: 'Vue项目模式',
+    color: 'orange',
+  },
 }
 
 // 获取生成类型的文本
@@ -47,5 +52,6 @@ export const getCodeGenTypeColor = (type?: string): string => {
 export const CODE_GEN_TYPE_OPTIONS = [
   { value: CodeGenType.HTML, label: '原生HTML模式' },
   { value: CodeGenType.MULTI_FILE, label: '原生多文件模式' },
+  { value: CodeGenType.VUE_PROJECT, label: 'Vue项目模式' },
 ]
 
