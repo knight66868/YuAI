@@ -141,7 +141,8 @@
             </div>
             <div class="message-content">
               <div class="message-bubble">
-                <div v-html="renderMarkdown(streamingMessage)" class="markdown-content"></div>
+                <div v-html="renderStreamingMarkdown(streamingMessage)" class="markdown-content streaming"></div>
+                <span class="streaming-cursor"></span>
               </div>
             </div>
           </div>
@@ -245,7 +246,15 @@ import { listAppChatHistory } from '@/api/chatHistoryController'
 import { useLoginUserStore } from '@/stores/LoginUser'
 import { marked } from 'marked'
 import hljs from 'highlight.js'
-import 'highlight.js/styles/monokai.css'
+import 'highlight.js/styles/github.css'
+// 导入需要支持的语言
+import javascript from 'highlight.js/lib/languages/javascript'
+import typescript from 'highlight.js/lib/languages/typescript'
+import xml from 'highlight.js/lib/languages/xml' // HTML/XML/Vue模板
+import css from 'highlight.js/lib/languages/css'
+import json from 'highlight.js/lib/languages/json'
+import python from 'highlight.js/lib/languages/python'
+import java from 'highlight.js/lib/languages/java'
 import { API_BASE_URL, PREVIEW_BASE_URL } from '@/config'
 import { CodeGenType } from '@/constants/codeGenType.ts'
 
@@ -253,14 +262,48 @@ const route = useRoute()
 const router = useRouter()
 const loginUserStore = useLoginUserStore()
 
+// 注册 highlight.js 语言
+hljs.registerLanguage('javascript', javascript)
+hljs.registerLanguage('typescript', typescript)
+hljs.registerLanguage('xml', xml)
+hljs.registerLanguage('html', xml)
+hljs.registerLanguage('vue', xml) // Vue 使用 XML 语法
+hljs.registerLanguage('css', css)
+hljs.registerLanguage('json', json)
+hljs.registerLanguage('python', python)
+hljs.registerLanguage('java', java)
+
+// 配置 marked 的 renderer
+const renderer = new marked.Renderer()
+
+// 语言别名映射
+const languageAliases: Record<string, string> = {
+  'js': 'javascript',
+  'ts': 'typescript',
+  'html': 'xml',
+  'htm': 'xml',
+  'vue': 'xml',
+  'xml': 'xml',
+  'jsx': 'javascript',
+  'tsx': 'typescript',
+  'py': 'python',
+}
+
+renderer.code = function({ text, lang }: { text: string; lang?: string }) {
+  // 处理语言别名和大小写
+  const normalizedLang = lang ? languageAliases[lang.toLowerCase()] || lang.toLowerCase() : 'plaintext'
+  const validLanguage = hljs.getLanguage(normalizedLang) ? normalizedLang : 'plaintext'
+  const highlightedCode = hljs.highlight(text, { language: validLanguage }).value
+  
+  // 返回包含 hljs 类的 HTML，确保代码高亮样式能够应用
+  return `<pre><code class="hljs language-${validLanguage}">${highlightedCode}</code></pre>`
+}
+
 // 配置 marked
 marked.setOptions({
   breaks: true,
   gfm: true,
-  highlight: function (code, lang) {
-    const language = hljs.getLanguage(lang) ? lang : 'plaintext'
-    return hljs.highlight(code, { language }).value
-  },
+  renderer: renderer,
 } as any)
 
 // Markdown 渲染函数
@@ -271,6 +314,30 @@ const renderMarkdown = (content: string): string => {
   } catch (e) {
     console.error('Markdown解析失败:', e)
     return content
+  }
+}
+
+// 流式输出时的 Markdown 渲染函数（优化版）
+const renderStreamingMarkdown = (content: string): string => {
+  if (!content) return ''
+  
+  try {
+    // 检测是否有未闭合的代码块
+    const codeBlockPattern = /```/g
+    const matches = content.match(codeBlockPattern)
+    const hasUnclosedCodeBlock = matches && matches.length % 2 !== 0
+    
+    if (hasUnclosedCodeBlock) {
+      // 如果有未闭合的代码块，临时闭合它
+      const tempContent = content + '\n```'
+      return marked.parse(tempContent) as string
+    }
+    
+    // 没有未闭合的代码块，正常渲染
+    return marked.parse(content) as string
+  } catch (e) {
+    // 如果渲染失败，直接返回原始内容（带基本格式）
+    return content.replace(/\n/g, '<br>')
   }
 }
 
@@ -319,6 +386,10 @@ const streamingMessage = ref('')
 const userMessage = ref('')
 const sending = ref(false)
 const messagesContainer = ref<HTMLDivElement>()
+
+// 流式输出缓冲区（用于优化渲染性能）
+let streamBuffer = ''
+let rafId: number | null = null
 
 // 历史消息加载相关
 const loadingHistory = ref(false)
@@ -464,13 +535,39 @@ const loadAppInfo = async () => {
   }
 }
 
+// 使用 requestAnimationFrame 优化流式输出渲染
+const updateStreamingMessage = () => {
+  if (streamBuffer !== streamingMessage.value) {
+    streamingMessage.value = streamBuffer
+    scrollToBottom()
+  }
+  rafId = null
+}
+
+// 添加流式内容到缓冲区
+const appendStreamContent = (content: string) => {
+  streamBuffer += content
+  
+  // 使用 requestAnimationFrame 节流更新，避免过于频繁的 DOM 操作
+  if (rafId === null) {
+    rafId = requestAnimationFrame(updateStreamingMessage)
+  }
+}
+
 // 调用AI生成代码（SSE流式接口）
 const callAIGenerate = async (msg: string) => {
   if (!appInfo.value?.id) return
 
   sending.value = true
   streamingMessage.value = ''
+  streamBuffer = ''
   codeGenerationCompleted.value = false
+  
+  // 清理之前的 RAF
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId)
+    rafId = null
+  }
 
   try {
     const appId = appInfo.value.id
@@ -501,6 +598,13 @@ const callAIGenerate = async (msg: string) => {
       const { done, value } = await reader.read()
 
       if (done) {
+        // 确保最后的内容被更新
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId)
+          rafId = null
+        }
+        streamingMessage.value = streamBuffer
+        
         // 流结束
         if (streamingMessage.value) {
           messages.value.push({
@@ -509,6 +613,7 @@ const callAIGenerate = async (msg: string) => {
             time: dayjs().format('HH:mm'),
           })
           streamingMessage.value = ''
+          streamBuffer = ''
         }
         codeGenerationCompleted.value = true
 
@@ -543,23 +648,27 @@ const callAIGenerate = async (msg: string) => {
             // 解析 JSON 数据
             const json = JSON.parse(data)
             if (json.d) {
-              streamingMessage.value += json.d
-              scrollToBottom()
+              appendStreamContent(json.d)
             }
           } catch (e) {
             // 如果不是 JSON，直接使用原始数据
             if (data && data !== '[DONE]') {
-              streamingMessage.value += data
-              scrollToBottom()
+              appendStreamContent(data)
             }
           }
         }
       }
     }
-  } catch (error: any) {
-    message.error('AI生成失败: ' + (error.message || '请重试'))
+  } catch (error) {
+    const err = error as any
+    message.error('AI生成失败: ' + (err.message || '请重试'))
     console.error('SSE Error:', error)
     sending.value = false
+    streamBuffer = ''
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId)
+      rafId = null
+    }
   }
 }
 
@@ -871,6 +980,41 @@ onMounted(() => {
   word-wrap: break-word;
 }
 
+/* 流式输出时的样式优化 */
+.markdown-content.streaming {
+  /* 添加轻微的透明度过渡，让内容出现更自然 */
+  animation: fadeIn 0.2s ease-in;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 流式输出光标 */
+.streaming-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  background-color: #52c41a;
+  margin-left: 2px;
+  animation: blink 1s infinite;
+  vertical-align: text-bottom;
+}
+
+@keyframes blink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0;
+  }
+}
+
 .markdown-content :deep(h1),
 .markdown-content :deep(h2),
 .markdown-content :deep(h3),
@@ -910,22 +1054,29 @@ onMounted(() => {
 
 /* 代码块 */
 .markdown-content :deep(pre) {
-  background: #1e1e1e;
+  background: #f6f8fa;
+  border: 1px solid #e1e4e8;
   border-radius: 6px;
   padding: 16px;
   margin: 12px 0;
   overflow-x: auto;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 .markdown-content :deep(pre code) {
   background: transparent;
-  color: #d4d4d4;
   padding: 0;
   border-radius: 0;
   font-size: 14px;
   line-height: 1.5;
 }
+
+/* 确保 highlight.js 的样式能正确应用 */
+.markdown-content :deep(pre code.hljs) {
+  display: block;
+  overflow-x: auto;
+}
+
 
 /* 列表 */
 .markdown-content :deep(ul),
