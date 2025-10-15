@@ -16,6 +16,15 @@ import java.util.List;
  * @author <a href="https://github.com/knight66868">程序员大禹</a>
  */
 public interface AppService extends IService<App> {
+
+    /**
+     * 异步生成应用截图
+     *
+     * @param appId 应用id
+     * @param appUrl 应用url
+     */
+    void generateAppScreenshotAsync(Long appId, String appUrl);
+
     /**
      * 获取应用封装类
      *
