@@ -13,6 +13,14 @@
             应用详情
           </a-button>
           <a-button
+            :loading="downloading"
+            @click="handleDownload"
+            :disabled="!appInfo?.id"
+          >
+            <DownloadOutlined />
+            下载代码
+          </a-button>
+          <a-button
             type="primary"
             :loading="deploying"
             @click="handleDeploy"
@@ -240,6 +248,7 @@ import {
   FileTextOutlined,
   DeleteOutlined,
   EditOutlined,
+  DownloadOutlined,
 } from '@ant-design/icons-vue'
 import { getAppVoById, deployApp, deleteApp } from '@/api/appController'
 import { listAppChatHistory } from '@/api/chatHistoryController'
@@ -400,6 +409,9 @@ const historyLoaded = ref(false)
 // 部署相关
 const deploying = ref(false)
 const deployedUrl = ref('')
+
+// 下载相关
+const downloading = ref(false)
 
 // 预览相关
 const previewUrl = ref('')
@@ -690,6 +702,44 @@ const handleSend = async () => {
 
   // 调用AI生成
   await callAIGenerate(msg)
+}
+
+// 下载应用代码
+const handleDownload = async () => {
+  if (!appInfo.value?.id) return
+
+  // 如果代码未生成完成，且没有历史对话记录（说明从未生成过代码），则提示用户
+  if (!codeGenerationCompleted.value && messages.value.length < 2) {
+    message.warning('请先生成代码后再下载')
+    return
+  }
+
+  downloading.value = true
+  try {
+    // 构建下载 URL
+    const downloadUrl = `${API_BASE_URL}/app/download/${appInfo.value.id}`
+    
+    // 创建一个隐藏的 a 标签来触发下载
+    const link = document.createElement('a')
+    link.href = downloadUrl
+    link.style.display = 'none'
+    
+    // 添加到 DOM 中
+    document.body.appendChild(link)
+    
+    // 触发点击下载
+    link.click()
+    
+    // 移除元素
+    document.body.removeChild(link)
+    
+    message.success('开始下载代码')
+  } catch (error) {
+    message.error('下载失败')
+    console.error(error)
+  } finally {
+    downloading.value = false
+  }
 }
 
 // 部署应用
