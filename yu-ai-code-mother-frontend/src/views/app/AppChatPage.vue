@@ -5,6 +5,13 @@
       <div class="app-info">
         <AppstoreOutlined class="app-icon" />
         <span class="app-name">{{ appInfo?.appName || '生成个人博客' }}</span>
+        <a-tag 
+          v-if="appInfo?.codeGenType" 
+          :color="getCodeGenTypeColor(appInfo.codeGenType)"
+          class="gen-type-tag"
+        >
+          {{ getCodeGenTypeText(appInfo.codeGenType) }}
+        </a-tag>
       </div>
       <div class="actions">
         <a-space>
@@ -54,6 +61,20 @@
               </a-avatar>
               <span>{{ appInfo?.user?.userName || '未知用户' }}</span>
             </a-space>
+          </div>
+        </div>
+
+        <!-- 生成类型 -->
+        <div class="detail-item">
+          <div class="detail-label">生成类型：</div>
+          <div class="detail-value">
+            <a-tag 
+              v-if="appInfo?.codeGenType"
+              :color="getCodeGenTypeColor(appInfo.codeGenType)"
+            >
+              {{ getCodeGenTypeText(appInfo.codeGenType) }}
+            </a-tag>
+            <span v-else>-</span>
           </div>
         </div>
 
@@ -265,7 +286,7 @@ import json from 'highlight.js/lib/languages/json'
 import python from 'highlight.js/lib/languages/python'
 import java from 'highlight.js/lib/languages/java'
 import { API_BASE_URL, PREVIEW_BASE_URL } from '@/config'
-import { CodeGenType } from '@/constants/codeGenType.ts'
+import { CodeGenType, getCodeGenTypeText, getCodeGenTypeColor } from '@/constants/codeGenType.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -910,6 +931,11 @@ onMounted(() => {
   font-size: 18px;
   font-weight: 600;
   color: #262626;
+}
+
+.gen-type-tag {
+  margin-left: 4px;
+  font-size: 12px;
 }
 
 /* 核心内容区域 */
