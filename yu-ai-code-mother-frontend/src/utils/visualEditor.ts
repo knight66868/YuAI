@@ -212,9 +212,9 @@ export class VisualEditor {
               tagName: selectedElement.tagName,
               className: selectedElement.className.replace(/ve-[a-z-]+/g, '').trim(),
               id: selectedElement.id || '',
-              textContent: selectedElement.textContent.substring(0, 100),
+              textContent: selectedElement.textContent.trim().substring(0, 200),
               xpath: getXPath(selectedElement),
-              outerHTML: selectedElement.outerHTML.substring(0, 200)
+              outerHTML: selectedElement.outerHTML.substring(0, 500)
             };
             
             // 发送消息给父窗口

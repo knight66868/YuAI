@@ -180,31 +180,76 @@
         <!-- 用户消息输入框 -->
         <div class="input-area">
           <!-- 选中元素信息提示 -->
-          <a-alert
-            v-if="selectedElement"
-            type="info"
-            closable
-            @close="clearSelectedElement"
-            style="margin-bottom: 12px"
-          >
-            <template #message>
-              <div class="selected-element-info">
-                <span class="info-label">已选中元素：</span>
-                <a-tag color="blue">{{ selectedElement.tagName }}</a-tag>
-                <span v-if="selectedElement.id" class="info-detail">
-                  ID: <code>{{ selectedElement.id }}</code>
+          <div v-if="selectedElement" class="selected-element-card">
+            <div class="card-header">
+              <div class="header-left">
+                <span class="card-title">
+                  <EditOutlined class="title-icon" />
+                  已选中元素
                 </span>
-                <span v-if="selectedElement.className" class="info-detail">
-                  Class: <code>{{ selectedElement.className }}</code>
-                </span>
+                <a-tag color="processing" class="element-tag">
+                  {{ selectedElement.tagName }}
+                </a-tag>
               </div>
-            </template>
-            <template #description>
-              <div class="element-content">
-                {{ selectedElement.textContent }}
+              <a-button 
+                type="text" 
+                size="small" 
+                @click="clearSelectedElement"
+                class="close-btn"
+              >
+                <CloseOutlined />
+              </a-button>
+            </div>
+            
+            <div class="card-body">
+              <!-- 基本信息 -->
+              <div class="info-section">
+                <div v-if="selectedElement.id" class="info-row">
+                  <span class="info-label">
+                    <IdcardOutlined class="row-icon" />
+                    元素ID:
+                  </span>
+                  <code class="info-value id-value">{{ selectedElement.id }}</code>
+                </div>
+                
+                <div v-if="selectedElement.className" class="info-row">
+                  <span class="info-label">
+                    <TagOutlined class="row-icon" />
+                    CSS类名:
+                  </span>
+                  <code class="info-value class-value">{{ selectedElement.className }}</code>
+                </div>
+                
+                <div class="info-row">
+                  <span class="info-label">
+                    <AimOutlined class="row-icon" />
+                    XPath选择器:
+                  </span>
+                  <code class="info-value xpath-value">{{ selectedElement.xpath }}</code>
+                </div>
               </div>
-            </template>
-          </a-alert>
+              
+              <!-- 内容预览 -->
+              <div v-if="selectedElement.textContent" class="content-section">
+                <div class="section-title">
+                  <FileTextOutlined class="section-icon" />
+                  元素内容:
+                </div>
+                <div class="content-preview">
+                  {{ selectedElement.textContent }}
+                </div>
+              </div>
+              
+              <!-- HTML代码预览 -->
+              <div class="html-section">
+                <div class="section-title">
+                  <CodeOutlined class="section-icon" />
+                  HTML代码:
+                </div>
+                <pre class="html-preview"><code>{{ selectedElement.outerHTML }}</code></pre>
+              </div>
+            </div>
+          </div>
 
           <a-tooltip :title="inputDisabledTip">
             <a-textarea
@@ -318,6 +363,11 @@ import {
   EditOutlined,
   DownloadOutlined,
   GlobalOutlined,
+  CloseOutlined,
+  IdcardOutlined,
+  TagOutlined,
+  AimOutlined,
+  CodeOutlined,
 } from '@ant-design/icons-vue'
 import { VisualEditor, type SelectedElement } from '@/utils/visualEditor'
 import { getAppVoById, deployApp, deleteApp } from '@/api/appController'
@@ -940,11 +990,38 @@ const handleDeploy = async () => {
 
 // 刷新预览
 const handleRefresh = () => {
-  if (previewUrl.value) {
-    // 通过添加时间戳强制刷新iframe
-    const url = new URL(previewUrl.value)
-    url.searchParams.set('t', Date.now().toString())
-    previewUrl.value = url.toString()
+  if (!previewUrl.value) {
+    message.warning('预览页面未加载')
+    return
+  }
+
+  // 方法1: 尝试使用 iframe 的 contentWindow.location.reload()
+  if (previewIframe.value?.contentWindow) {
+    try {
+      previewIframe.value.contentWindow.location.reload()
+      message.success('正在刷新预览...')
+      console.log('使用 contentWindow.location.reload() 刷新')
+      return
+    } catch (error) {
+      console.warn('contentWindow.location.reload() 失败（可能是跨域限制）:', error)
+    }
+  }
+
+  // 方法2: 修改 src 属性添加时间戳
+  try {
+    // 移除原有的时间戳参数（如果存在）
+    let baseUrl = previewUrl.value.split('?')[0].split('#')[0]
+    const timestamp = Date.now()
+    
+    // 添加新的时间戳参数强制刷新
+    const newUrl = `${baseUrl}?t=${timestamp}`
+    previewUrl.value = newUrl
+    
+    message.success('正在刷新预览...')
+    console.log('刷新预览URL:', newUrl)
+  } catch (error) {
+    console.error('刷新预览失败:', error)
+    message.error('刷新失败，请稍后重试')
   }
 }
 
@@ -1443,39 +1520,223 @@ onUnmounted(() => {
   background: #fafafa;
 }
 
-/* 选中元素信息 */
-.selected-element-info {
+/* 选中元素信息卡片 */
+.selected-element-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 12px;
+  margin-bottom: 16px;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.15);
+  animation: slideIn 0.3s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.95);
+  border-bottom: 2px solid rgba(102, 126, 234, 0.2);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #667eea;
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+}
+
+.title-icon {
+  font-size: 16px;
+}
+
+.element-tag {
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 2px 10px;
+}
+
+.close-btn {
+  color: #8c8c8c;
+  transition: all 0.2s;
+}
+
+.close-btn:hover {
+  color: #ff4d4f;
+  transform: rotate(90deg);
+}
+
+.card-body {
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.98);
+}
+
+.info-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.info-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #f8f9ff;
+  border-radius: 8px;
+  border-left: 3px solid #667eea;
+  transition: all 0.2s;
+}
+
+.info-row:hover {
+  background: #f0f2ff;
+  transform: translateX(2px);
 }
 
 .info-label {
-  font-weight: 600;
-  color: #262626;
-}
-
-.info-detail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 110px;
   font-size: 13px;
+  font-weight: 600;
   color: #595959;
+  flex-shrink: 0;
 }
 
-.info-detail code {
-  background: rgba(0, 0, 0, 0.06);
-  padding: 2px 6px;
-  border-radius: 3px;
+.row-icon {
+  color: #667eea;
+  font-size: 14px;
+}
+
+.info-value {
+  flex: 1;
   font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
   font-size: 12px;
+  background: #fff;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid #e8e8e8;
+  color: #262626;
+  word-break: break-all;
+  line-height: 1.5;
 }
 
-.element-content {
+.id-value {
+  color: #1890ff;
+  border-color: #91d5ff;
+  background: #e6f7ff;
+}
+
+.class-value {
+  color: #52c41a;
+  border-color: #b7eb8f;
+  background: #f6ffed;
+}
+
+.xpath-value {
+  color: #fa8c16;
+  border-color: #ffd591;
+  background: #fff7e6;
+  font-size: 11px;
+}
+
+.content-section,
+.html-section {
+  margin-top: 12px;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
-  color: #8c8c8c;
-  max-height: 60px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: 600;
+  color: #595959;
+  margin-bottom: 8px;
+  padding-left: 4px;
+}
+
+.section-icon {
+  color: #667eea;
+  font-size: 14px;
+}
+
+.content-preview {
+  background: #f8f9ff;
+  border: 1px solid #d6e4ff;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #262626;
+  line-height: 1.6;
+  max-height: 80px;
+  overflow-y: auto;
+  word-break: break-word;
+}
+
+.html-preview {
+  background: #1e1e1e;
+  border: 1px solid #3d3d3d;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 0;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.html-preview code {
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: 11px;
+  color: #d4d4d4;
+  line-height: 1.6;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+/* 自定义滚动条样式 */
+.content-preview::-webkit-scrollbar,
+.html-preview::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.content-preview::-webkit-scrollbar-thumb,
+.html-preview::-webkit-scrollbar-thumb {
+  background: #bfbfbf;
+  border-radius: 3px;
+}
+
+.content-preview::-webkit-scrollbar-thumb:hover,
+.html-preview::-webkit-scrollbar-thumb:hover {
+  background: #8c8c8c;
+}
+
+.content-preview::-webkit-scrollbar-track,
+.html-preview::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .input-actions {
