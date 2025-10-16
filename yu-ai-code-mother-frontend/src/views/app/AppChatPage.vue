@@ -179,14 +179,41 @@
 
         <!-- 用户消息输入框 -->
         <div class="input-area">
+          <!-- 选中元素信息提示 -->
+          <a-alert
+            v-if="selectedElement"
+            type="info"
+            closable
+            @close="clearSelectedElement"
+            style="margin-bottom: 12px"
+          >
+            <template #message>
+              <div class="selected-element-info">
+                <span class="info-label">已选中元素：</span>
+                <a-tag color="blue">{{ selectedElement.tagName }}</a-tag>
+                <span v-if="selectedElement.id" class="info-detail">
+                  ID: <code>{{ selectedElement.id }}</code>
+                </span>
+                <span v-if="selectedElement.className" class="info-detail">
+                  Class: <code>{{ selectedElement.className }}</code>
+                </span>
+              </div>
+            </template>
+            <template #description>
+              <div class="element-content">
+                {{ selectedElement.textContent }}
+              </div>
+            </template>
+          </a-alert>
+
           <a-tooltip :title="inputDisabledTip">
             <a-textarea
               v-model:value="userMessage"
-              placeholder="请描述你想生成的网站，越详细效果越好哦"
+              placeholder="请描述你想生成的网站，越详细效果越好哦（Ctrl+Enter 发送）"
               :rows="3"
               :maxlength="2000"
               show-count
-              @pressEnter="handleSend"
+              @keydown="handleKeyDown"
               :disabled="sending || !canEdit"
             />
           </a-tooltip>
@@ -219,28 +246,48 @@
             <a-button
               v-if="previewUrl"
               size="small"
+              :type="editMode ? 'primary' : 'default'"
+              :class="{ 'edit-mode-button': !editMode, 'edit-mode-active': editMode }"
+              @click="toggleEditMode"
+            >
+              <EditOutlined />
+              {{ editMode ? '退出编辑' : '编辑模式' }}
+            </a-button>
+            <a-button
+              v-if="deployedUrl"
+              size="small"
+              @click="openDeployedUrl"
+            >
+              <GlobalOutlined />
+              新窗口打开
+            </a-button>
+            <a-button
+              v-if="previewUrl"
+              size="small"
               @click="handleRefresh"
             >
               <ReloadOutlined />
               刷新
             </a-button>
             <a-button
-              v-if="deployedUrl"
+              v-if="previewUrl"
               size="small"
               type="primary"
-              @click="openDeployedUrl"
+              @click="openPreviewInNewWindow"
             >
-              <LinkOutlined />
-              访问部署地址
+              <GlobalOutlined />
+              新窗口打开
             </a-button>
           </a-space>
         </div>
         <div class="preview-content">
           <iframe
             v-if="previewUrl"
+            ref="previewIframe"
             :src="previewUrl"
             frameborder="0"
             class="preview-iframe"
+            @load="handleIframeLoad"
           ></iframe>
           <a-empty
             v-else
@@ -256,7 +303,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message, Empty } from 'ant-design-vue'
 import dayjs from 'dayjs'
@@ -270,7 +317,9 @@ import {
   DeleteOutlined,
   EditOutlined,
   DownloadOutlined,
+  GlobalOutlined,
 } from '@ant-design/icons-vue'
+import { VisualEditor, type SelectedElement } from '@/utils/visualEditor'
 import { getAppVoById, deployApp, deleteApp } from '@/api/appController'
 import { listAppChatHistory } from '@/api/chatHistoryController'
 import { useLoginUserStore } from '@/stores/LoginUser'
@@ -444,6 +493,12 @@ const appDetailVisible = ref(false)
 // 可调节大小相关
 const chatWidth = ref(600) // 左侧对话区初始宽度
 const isResizing = ref(false)
+
+// 可视化编辑相关
+const editMode = ref(false)
+const selectedElement = ref<SelectedElement | null>(null)
+const previewIframe = ref<HTMLIFrameElement>()
+const visualEditor = new VisualEditor()
 
 // 加载历史对话消息
 const loadChatHistory = async (isLoadMore = false) => {
@@ -705,20 +760,112 @@ const callAIGenerate = async (msg: string) => {
   }
 }
 
+// 切换编辑模式
+const toggleEditMode = () => {
+  editMode.value = !editMode.value
+  
+  if (editMode.value) {
+    // 开启编辑模式
+    if (previewIframe.value) {
+      console.log('开启编辑模式，iframe:', previewIframe.value)
+      console.log('previewUrl:', previewUrl.value)
+      
+      // 确保编辑器已初始化
+      if (!visualEditor['iframe']) {
+        console.log('编辑器未初始化，重新初始化...')
+        visualEditor.init(previewIframe.value, handleElementSelected)
+      }
+      
+      // 检查iframe是否可访问
+      if (!visualEditor.checkIframeAccess()) {
+        message.error('无法访问预览页面，可能是跨域问题。请确保预览地址与主站同域。')
+        editMode.value = false
+        return
+      }
+      
+      // 延迟开启编辑模式，确保iframe完全加载
+      setTimeout(() => {
+        visualEditor.enableEditMode()
+        message.success('编辑模式已开启，请悬浮并点击页面中的元素')
+      }, 300)
+    } else {
+      message.warning('请等待网页加载完成')
+      editMode.value = false
+    }
+  } else {
+    // 关闭编辑模式
+    visualEditor.disableEditMode()
+    clearSelectedElement()
+    message.info('已退出编辑模式')
+  }
+}
+
+// 清除选中的元素
+const clearSelectedElement = () => {
+  selectedElement.value = null
+}
+
+// 处理元素选中事件
+const handleElementSelected = (element: SelectedElement) => {
+  selectedElement.value = element
+  message.success('已选中元素')
+}
+
+// 处理键盘事件
+const handleKeyDown = (e: KeyboardEvent) => {
+  // Ctrl+Enter 或 Command+Enter（Mac）发送消息
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault()
+    handleSend()
+  }
+}
+
 // 发送消息
-const handleSend = async () => {
+const handleSend = async (e?: Event) => {
+  // 阻止默认的回车行为
+  if (e) {
+    e.preventDefault()
+  }
+  
   if (!userMessage.value.trim() || sending.value) return
 
-  const msg = userMessage.value.trim()
+  let msg = userMessage.value.trim()
 
-  // 添加用户消息
+  // 如果有选中的元素，将元素信息添加到提示词中
+  if (selectedElement.value) {
+    const elementInfo = `
+
+【选中元素信息】
+- 标签: ${selectedElement.value.tagName}
+${selectedElement.value.id ? `- ID: ${selectedElement.value.id}` : ''}
+${selectedElement.value.className ? `- Class: ${selectedElement.value.className}` : ''}
+- XPath: ${selectedElement.value.xpath}
+- 内容预览: ${selectedElement.value.textContent}
+
+请针对上述选中的元素进行修改。`
+
+    msg = msg + elementInfo
+  }
+
+  // 添加用户消息（显示原始消息，不包含元素信息）
   messages.value.push({
     role: 'user',
-    content: msg,
+    content: userMessage.value.trim(),
     time: dayjs().format('HH:mm'),
   })
 
+  // 立即清空输入框
   userMessage.value = ''
+
+  // 清除选中元素并退出编辑模式
+  if (selectedElement.value) {
+    clearSelectedElement()
+    if (editMode.value) {
+      editMode.value = false
+      visualEditor.disableEditMode()
+    }
+  }
+
   scrollToBottom()
 
   // 调用AI生成
@@ -808,6 +955,13 @@ const openDeployedUrl = () => {
   }
 }
 
+// 在新窗口打开预览页面
+const openPreviewInNewWindow = () => {
+  if (previewUrl.value) {
+    window.open(previewUrl.value, '_blank')
+  }
+}
+
 // 滚动到底部
 const scrollToBottom = () => {
   nextTick(() => {
@@ -890,9 +1044,37 @@ const handleDeleteApp = async () => {
   }
 }
 
+// 初始化可视化编辑器
+const initVisualEditor = () => {
+  if (previewIframe.value) {
+    visualEditor.init(previewIframe.value, handleElementSelected)
+  }
+}
+
+// 监听 iframe 加载完成
+const handleIframeLoad = () => {
+  console.log('iframe 加载完成')
+  // 如果当前是编辑模式，重新注入脚本
+  if (editMode.value) {
+    nextTick(() => {
+      visualEditor.enableEditMode()
+    })
+  }
+}
+
 // 页面加载时获取应用信息
-onMounted(() => {
-  loadAppInfo()
+onMounted(async () => {
+  await loadAppInfo()
+  
+  // 初始化可视化编辑器（延迟确保 iframe 已渲染）
+  setTimeout(() => {
+    initVisualEditor()
+  }, 500)
+})
+
+// 组件卸载时清理资源
+onUnmounted(() => {
+  visualEditor.destroy()
 })
 </script>
 
@@ -1261,6 +1443,41 @@ onMounted(() => {
   background: #fafafa;
 }
 
+/* 选中元素信息 */
+.selected-element-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.info-label {
+  font-weight: 600;
+  color: #262626;
+}
+
+.info-detail {
+  font-size: 13px;
+  color: #595959;
+}
+
+.info-detail code {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: 12px;
+}
+
+.element-content {
+  font-size: 13px;
+  color: #8c8c8c;
+  max-height: 60px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .input-actions {
   margin-top: 12px;
   display: flex;
@@ -1292,6 +1509,31 @@ onMounted(() => {
   font-size: 14px;
   font-weight: 600;
   color: #262626;
+}
+
+/* 编辑模式按钮样式 */
+.edit-mode-button {
+  background: #fffbe6 !important;
+  border-color: #ffe58f !important;
+  color: #d48806 !important;
+}
+
+.edit-mode-button:hover {
+  background: #fff1b8 !important;
+  border-color: #ffd666 !important;
+  color: #ad6800 !important;
+}
+
+.edit-mode-active {
+  background: #1890ff !important;
+  border-color: #1890ff !important;
+  color: white !important;
+}
+
+.edit-mode-active:hover {
+  background: #40a9ff !important;
+  border-color: #40a9ff !important;
+  color: white !important;
 }
 
 .preview-content {
