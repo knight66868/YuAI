@@ -17,6 +17,7 @@ public class ImageCollectorNode {
     public static AsyncNodeAction<MessagesState<String>> create() {
         return node_async(state -> {
             WorkflowContext context = WorkflowContext.getContext(state);
+            log.info("执行节点: 图片搜集");
             String originalPrompt = context.getOriginalPrompt();
             String imageListStr = "";
             try {
