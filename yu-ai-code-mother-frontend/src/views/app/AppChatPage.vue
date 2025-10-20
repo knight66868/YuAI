@@ -5,8 +5,8 @@
       <div class="app-info">
         <AppstoreOutlined class="app-icon" />
         <span class="app-name">{{ appInfo?.appName || '生成个人博客' }}</span>
-        <a-tag 
-          v-if="appInfo?.codeGenType" 
+        <a-tag
+          v-if="appInfo?.codeGenType"
           :color="getCodeGenTypeColor(appInfo.codeGenType)"
           class="gen-type-tag"
         >
@@ -68,7 +68,7 @@
         <div class="detail-item">
           <div class="detail-label">生成类型：</div>
           <div class="detail-value">
-            <a-tag 
+            <a-tag
               v-if="appInfo?.codeGenType"
               :color="getCodeGenTypeColor(appInfo.codeGenType)"
             >
@@ -191,16 +191,16 @@
                   {{ selectedElement.tagName }}
                 </a-tag>
               </div>
-              <a-button 
-                type="text" 
-                size="small" 
+              <a-button
+                type="text"
+                size="small"
                 @click="clearSelectedElement"
                 class="close-btn"
               >
                 <CloseOutlined />
               </a-button>
             </div>
-            
+
             <div class="card-body">
               <!-- 基本信息 -->
               <div class="info-section">
@@ -211,7 +211,7 @@
                   </span>
                   <code class="info-value id-value">{{ selectedElement.id }}</code>
                 </div>
-                
+
                 <div v-if="selectedElement.className" class="info-row">
                   <span class="info-label">
                     <TagOutlined class="row-icon" />
@@ -219,7 +219,7 @@
                   </span>
                   <code class="info-value class-value">{{ selectedElement.className }}</code>
                 </div>
-                
+
                 <div class="info-row">
                   <span class="info-label">
                     <AimOutlined class="row-icon" />
@@ -228,7 +228,7 @@
                   <code class="info-value xpath-value">{{ selectedElement.xpath }}</code>
                 </div>
               </div>
-              
+
               <!-- 内容预览 -->
               <div v-if="selectedElement.textContent" class="content-section">
                 <div class="section-title">
@@ -239,7 +239,7 @@
                   {{ selectedElement.textContent }}
                 </div>
               </div>
-              
+
               <!-- HTML代码预览 -->
               <div class="html-section">
                 <div class="section-title">
@@ -304,7 +304,7 @@
               @click="openDeployedUrl"
             >
               <GlobalOutlined />
-              新窗口打开
+              打开部署网站
             </a-button>
             <a-button
               v-if="previewUrl"
@@ -423,7 +423,7 @@ renderer.code = function({ text, lang }: { text: string; lang?: string }) {
   const normalizedLang = lang ? languageAliases[lang.toLowerCase()] || lang.toLowerCase() : 'plaintext'
   const validLanguage = hljs.getLanguage(normalizedLang) ? normalizedLang : 'plaintext'
   const highlightedCode = hljs.highlight(text, { language: validLanguage }).value
-  
+
   // 返回包含 hljs 类的 HTML，确保代码高亮样式能够应用
   return `<pre><code class="hljs language-${validLanguage}">${highlightedCode}</code></pre>`
 }
@@ -449,19 +449,19 @@ const renderMarkdown = (content: string): string => {
 // 流式输出时的 Markdown 渲染函数（优化版）
 const renderStreamingMarkdown = (content: string): string => {
   if (!content) return ''
-  
+
   try {
     // 检测是否有未闭合的代码块
     const codeBlockPattern = /```/g
     const matches = content.match(codeBlockPattern)
     const hasUnclosedCodeBlock = matches && matches.length % 2 !== 0
-    
+
     if (hasUnclosedCodeBlock) {
       // 如果有未闭合的代码块，临时闭合它
       const tempContent = content + '\n```'
       return marked.parse(tempContent) as string
     }
-    
+
     // 没有未闭合的代码块，正常渲染
     return marked.parse(content) as string
   } catch (e) {
@@ -685,7 +685,7 @@ const updateStreamingMessage = () => {
 // 添加流式内容到缓冲区
 const appendStreamContent = (content: string) => {
   streamBuffer += content
-  
+
   // 使用 requestAnimationFrame 节流更新，避免过于频繁的 DOM 操作
   if (rafId === null) {
     rafId = requestAnimationFrame(updateStreamingMessage)
@@ -700,7 +700,7 @@ const callAIGenerate = async (msg: string) => {
   streamingMessage.value = ''
   streamBuffer = ''
   codeGenerationCompleted.value = false
-  
+
   // 清理之前的 RAF
   if (rafId !== null) {
     cancelAnimationFrame(rafId)
@@ -742,7 +742,7 @@ const callAIGenerate = async (msg: string) => {
           rafId = null
         }
         streamingMessage.value = streamBuffer
-        
+
         // 流结束
         if (streamingMessage.value) {
           messages.value.push({
@@ -813,26 +813,26 @@ const callAIGenerate = async (msg: string) => {
 // 切换编辑模式
 const toggleEditMode = () => {
   editMode.value = !editMode.value
-  
+
   if (editMode.value) {
     // 开启编辑模式
     if (previewIframe.value) {
       console.log('开启编辑模式，iframe:', previewIframe.value)
       console.log('previewUrl:', previewUrl.value)
-      
+
       // 确保编辑器已初始化
       if (!visualEditor['iframe']) {
         console.log('编辑器未初始化，重新初始化...')
         visualEditor.init(previewIframe.value, handleElementSelected)
       }
-      
+
       // 检查iframe是否可访问
       if (!visualEditor.checkIframeAccess()) {
         message.error('无法访问预览页面，可能是跨域问题。请确保预览地址与主站同域。')
         editMode.value = false
         return
       }
-      
+
       // 延迟开启编辑模式，确保iframe完全加载
       setTimeout(() => {
         visualEditor.enableEditMode()
@@ -876,7 +876,7 @@ const handleSend = async (e?: Event) => {
   if (e) {
     e.preventDefault()
   }
-  
+
   if (!userMessage.value.trim() || sending.value) return
 
   let msg = userMessage.value.trim()
@@ -936,21 +936,21 @@ const handleDownload = async () => {
   try {
     // 构建下载 URL
     const downloadUrl = `${API_BASE_URL}/app/download/${appInfo.value.id}`
-    
+
     // 创建一个隐藏的 a 标签来触发下载
     const link = document.createElement('a')
     link.href = downloadUrl
     link.style.display = 'none'
-    
+
     // 添加到 DOM 中
     document.body.appendChild(link)
-    
+
     // 触发点击下载
     link.click()
-    
+
     // 移除元素
     document.body.removeChild(link)
-    
+
     message.success('开始下载代码')
   } catch (error) {
     message.error('下载失败')
@@ -1012,11 +1012,11 @@ const handleRefresh = () => {
     // 移除原有的时间戳参数（如果存在）
     let baseUrl = previewUrl.value.split('?')[0].split('#')[0]
     const timestamp = Date.now()
-    
+
     // 添加新的时间戳参数强制刷新
     const newUrl = `${baseUrl}?t=${timestamp}`
     previewUrl.value = newUrl
-    
+
     message.success('正在刷新预览...')
     console.log('刷新预览URL:', newUrl)
   } catch (error) {
@@ -1142,7 +1142,7 @@ const handleIframeLoad = () => {
 // 页面加载时获取应用信息
 onMounted(async () => {
   await loadAppInfo()
-  
+
   // 初始化可视化编辑器（延迟确保 iframe 已渲染）
   setTimeout(() => {
     initVisualEditor()
