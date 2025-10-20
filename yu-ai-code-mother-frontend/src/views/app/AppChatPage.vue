@@ -720,16 +720,16 @@ const callAIGenerate = async (msg: string) => {
       },
     })
 
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
-    }
-
     const reader = response.body?.getReader()
     const decoder = new TextDecoder()
 
     if (!reader) {
       throw new Error('无法读取响应流')
     }
+
+    // 即使响应状态码不是200，也要尝试读取SSE流（可能包含错误信息）
+    let hasError = !response.ok
+    let hasBusinessError = false
 
     // 读取流式数据
     while (true) {
@@ -742,6 +742,15 @@ const callAIGenerate = async (msg: string) => {
           rafId = null
         }
         streamingMessage.value = streamBuffer
+
+        // 如果有HTTP错误但没有被business-error处理，显示错误
+        if (hasError && !hasBusinessError && !streamingMessage.value) {
+          message.error(`请求失败，状态码: ${response.status}`)
+          sending.value = false
+          streamBuffer = ''
+          streamingMessage.value = ''
+          break
+        }
 
         // 流结束
         if (streamingMessage.value) {
@@ -773,12 +782,49 @@ const callAIGenerate = async (msg: string) => {
       const chunk = decoder.decode(value, { stream: true })
       const lines = chunk.split('\n')
 
+      let currentEvent = ''
+      
       for (const line of lines) {
+        // 检测事件类型
+        if (line.startsWith('event:')) {
+          currentEvent = line.substring(6).trim()
+          console.log('SSE事件类型:', currentEvent)
+          continue
+        }
+
         if (line.startsWith('data:')) {
           const data = line.substring(5).trim()
 
           // 检查是否是结束事件
-          if (line.includes('event:done') || data === '') {
+          if (currentEvent === 'done' || data === '') {
+            continue
+          }
+
+          // 处理业务错误事件
+          if (currentEvent === 'business-error') {
+            console.log('收到业务错误事件:', data)
+            try {
+              const errorData = JSON.parse(data)
+              if (errorData.error) {
+                // 根据错误信息或错误码判断是否为请求频繁
+                const errorMessage = errorData.message || '系统错误'
+                console.log('错误信息:', errorMessage, '错误码:', errorData.code)
+                
+                // 检查是否为请求过于频繁的错误
+                if (errorMessage.includes('请求过于频繁') || 
+                    errorMessage.includes('请求频率') || 
+                    errorMessage.includes('Too Many Requests') ||
+                    errorData.code === 429) {
+                  message.warning('AI请求对话过于频繁，请稍后再试')
+                } else {
+                  message.error(errorMessage)
+                }
+                
+                hasBusinessError = true
+              }
+            } catch (e) {
+              console.error('解析错误数据失败:', e, '原始数据:', data)
+            }
             continue
           }
 
@@ -795,6 +841,19 @@ const callAIGenerate = async (msg: string) => {
             }
           }
         }
+      }
+      
+      // 如果有业务错误，提前结束
+      if (hasBusinessError) {
+        // 清理状态
+        sending.value = false
+        streamBuffer = ''
+        streamingMessage.value = ''
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId)
+          rafId = null
+        }
+        break
       }
     }
   } catch (error) {
