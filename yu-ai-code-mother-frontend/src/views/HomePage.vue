@@ -8,15 +8,17 @@
       </div>
 
       <div class="input-section">
-        <div class="input-container">
-          <a-textarea
-            v-model:value="userPrompt"
-            placeholder="帮我创建个人博客网站"
-            :rows="4"
-            :maxlength="2000"
-            show-count
-            class="prompt-input"
-          />
+        <div class="input-wrapper">
+          <div class="input-container">
+            <a-textarea
+              v-model:value="userPrompt"
+              placeholder="帮我创建个人博客网站✨"
+              :rows="4"
+              :maxlength="2000"
+              show-count
+              class="prompt-input"
+            />
+          </div>
           <a-button
             type="primary"
             size="large"
@@ -25,7 +27,7 @@
             @click="handleCreate"
             :disabled="!userPrompt.trim()"
           >
-            <ArrowUpOutlined />
+            <RocketOutlined />
           </a-button>
         </div>
 
@@ -231,7 +233,7 @@ import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import {
-  ArrowUpOutlined,
+  RocketOutlined,
   AppstoreOutlined,
 } from '@ant-design/icons-vue'
 import { addApp, listMyAppVoByPage, listGoodAppVoByPage } from '@/api/appController'
@@ -267,6 +269,22 @@ const quickTags = [
   {
     title: '产品落地页',
     prompt: '帮我创建一个产品落地页（Landing Page），用于推广一款 SaaS 产品。需要包含产品亮点介绍、功能特性展示、价格方案对比、用户评价和注册表单。采用长页面设计，视觉冲击力强，配色鲜艳活泼，有明显的 CTA 按钮引导用户注册。'
+  },
+  {
+    title: '电商商城',
+    prompt: '帮我创建一个电商商城网站，包含商品分类、商品列表、商品详情、购物车和结算页面。首页展示热门商品和促销活动，商品详情页有图片轮播、规格选择和用户评价。整体采用现代电商风格，配色活泼明快，注重用户购物体验。'
+  },
+  {
+    title: '作品集展示',
+    prompt: '帮我创建一个创意作品集网站，适合设计师、摄影师、艺术家展示作品。采用瀑布流或网格布局展示作品缩略图，点击可查看大图和详细介绍。整体风格要有艺术感，配色简约高级，突出作品本身。支持分类筛选和全屏浏览模式。'
+  },
+  {
+    title: '餐厅官网',
+    prompt: '帮我创建一个餐厅官网，包含餐厅介绍、菜单展示、环境展示、预订功能和联系方式。首页要有诱人的美食大图和餐厅特色介绍，菜单页面按分类展示菜品，每道菜有图片和价格。整体风格要温馨雅致，配色以暖色调为主。'
+  },
+  {
+    title: '在线教育平台',
+    prompt: '帮我创建一个在线教育平台网站，包含课程分类、课程列表、课程详情、讲师介绍和学习中心。首页展示热门课程和优秀讲师，课程详情页有课程大纲、学习人数和用户评价。整体风格要专业清新，配色以蓝色和绿色为主，营造学习氛围。'
   },
 ]
 
@@ -455,42 +473,185 @@ onMounted(() => {
 }
 
 .input-section {
-  max-width: 900px;
+  max-width: 1000px;
   margin: 0 auto;
 }
 
-.input-container {
-  background: white;
-  border-radius: 16px;
-  padding: 24px;
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.2);
+.input-wrapper {
   display: flex;
-  gap: 12px;
-  align-items: flex-start;
+  gap: 20px;
+  align-items: center;
+  justify-content: center;
+}
+
+.input-container {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 28px;
+  padding: 28px 32px;
+  box-shadow: 0 8px 32px rgba(99, 102, 241, 0.12),
+              0 2px 8px rgba(0, 0, 0, 0.04);
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+}
+
+.input-container::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  padding: 2px;
+  background: linear-gradient(135deg, 
+    rgba(102, 126, 234, 0.3), 
+    rgba(118, 75, 162, 0.3), 
+    rgba(240, 147, 251, 0.3));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.input-container:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 48px rgba(99, 102, 241, 0.2),
+              0 4px 16px rgba(0, 0, 0, 0.06);
+  border-color: rgba(255, 255, 255, 1);
+}
+
+.input-container:hover::before {
+  opacity: 1;
 }
 
 .prompt-input {
-  flex: 1;
+  width: 100%;
   font-size: 16px;
   resize: none;
-  border: none;
-  box-shadow: none;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent;
+  transition: all 0.3s;
+  outline: none !important;
+  line-height: 1.8;
 }
 
-.prompt-input:focus {
-  box-shadow: none;
+.prompt-input:focus,
+.prompt-input:hover {
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.prompt-input::placeholder {
+  color: #a0a5b8;
+  font-weight: 400;
 }
 
 .submit-button {
   flex-shrink: 0;
-  height: 48px;
-  width: 48px;
+  height: 64px;
+  width: 64px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
+  font-size: 26px;
   padding: 0;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  position: relative;
+  overflow: hidden;
+  animation: rocketPulse 2s ease-in-out infinite;
+  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.4),
+              0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.submit-button::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+  transform: translate(-50%, -50%) scale(0);
+  border-radius: 50%;
+  transition: transform 0.6s ease;
+}
+
+.submit-button::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  z-index: -1;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+@keyframes rocketPulse {
+  0%, 100% {
+    box-shadow: 0 8px 24px rgba(102, 126, 234, 0.4),
+                0 4px 12px rgba(0, 0, 0, 0.1),
+                0 0 0 0 rgba(102, 126, 234, 0.4);
+  }
+  50% {
+    box-shadow: 0 12px 32px rgba(102, 126, 234, 0.5),
+                0 6px 16px rgba(0, 0, 0, 0.15),
+                0 0 0 12px rgba(102, 126, 234, 0);
+  }
+}
+
+@keyframes rocketShake {
+  0%, 100% { transform: scale(1.2) rotate(-8deg); }
+  25% { transform: scale(1.25) rotate(-12deg) translateY(-3px); }
+  50% { transform: scale(1.2) rotate(-5deg) translateY(-6px); }
+  75% { transform: scale(1.25) rotate(-12deg) translateY(-3px); }
+}
+
+.submit-button:hover:not(:disabled) {
+  animation: rocketShake 0.5s ease-in-out infinite;
+  background: linear-gradient(135deg, #764ba2 0%, #f093fb 100%);
+  border-color: rgba(255, 255, 255, 1);
+  box-shadow: 0 12px 32px rgba(102, 126, 234, 0.6),
+              0 6px 20px rgba(240, 147, 251, 0.4),
+              0 0 0 4px rgba(255, 255, 255, 0.3);
+}
+
+.submit-button:hover:not(:disabled)::before {
+  transform: translate(-50%, -50%) scale(2);
+  opacity: 0;
+}
+
+.submit-button:hover:not(:disabled)::after {
+  opacity: 1;
+}
+
+.submit-button:active:not(:disabled) {
+  transform: scale(1.05) rotate(-15deg) translateY(-8px);
+  animation: none;
+  box-shadow: 0 16px 40px rgba(102, 126, 234, 0.5),
+              0 8px 24px rgba(240, 147, 251, 0.3);
+}
+
+.submit-button:disabled {
+  opacity: 0.5;
+  animation: none;
+  cursor: not-allowed;
+}
+
+.submit-button :deep(.anticon) {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+  animation: rocketFloat 3s ease-in-out infinite;
+}
+
+@keyframes rocketFloat {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(-2deg); }
 }
 
 .quick-tags {
@@ -504,19 +665,70 @@ onMounted(() => {
 .tag-item {
   cursor: pointer;
   font-size: 14px;
-  padding: 8px 16px;
-  background: rgba(255, 255, 255, 0.25);
+  padding: 12px 24px;
+  background: linear-gradient(135deg, 
+    rgba(255, 255, 255, 0.2) 0%, 
+    rgba(255, 255, 255, 0.1) 100%);
   color: white;
-  border-radius: 20px;
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  transition: all 0.3s;
-  font-weight: 500;
+  border-radius: 24px;
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  font-weight: 600;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1),
+              inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  letter-spacing: 0.5px;
+}
+
+.tag-item::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  transform: translate(-50%, -50%);
+  transition: width 0.6s, height 0.6s;
+}
+
+.tag-item::after {
+  content: '✨';
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%) scale(0);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  font-size: 16px;
 }
 
 .tag-item:hover {
-  background: rgba(255, 255, 255, 0.35);
-  transform: translateY(-2px);
+  background: linear-gradient(135deg, 
+    rgba(255, 255, 255, 0.4) 0%, 
+    rgba(255, 255, 255, 0.25) 100%);
+  transform: translateY(-4px) scale(1.05);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25),
+              0 4px 12px rgba(255, 255, 255, 0.2),
+              inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  border-color: rgba(255, 255, 255, 0.6);
+  padding-right: 38px;
+}
+
+.tag-item:hover::before {
+  width: 300px;
+  height: 300px;
+  opacity: 0;
+}
+
+.tag-item:hover::after {
+  transform: translateY(-50%) scale(1) rotate(180deg);
+}
+
+.tag-item:active {
+  transform: translateY(-2px) scale(1.02);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
@@ -731,14 +943,19 @@ onMounted(() => {
     padding: 40px 12px 80px;
   }
 
-  .input-container {
-    padding: 16px;
+  .input-wrapper {
     flex-direction: column;
+    gap: 16px;
+  }
+
+  .input-container {
+    padding: 20px 24px;
   }
 
   .submit-button {
-    width: 100%;
-    border-radius: 8px;
+    width: 64px;
+    height: 64px;
+    align-self: center;
   }
 
   .section {

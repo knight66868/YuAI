@@ -146,7 +146,7 @@
             </div>
              <div class="message-content">
                <div class="message-bubble">
-                 <div v-if="msg.content && msg.role === 'ai'" v-html="renderMarkdown(msg.content)" class="markdown-content"></div>
+                 <div v-if="msg.content && msg.role === 'ai'" v-html="renderMarkdown(msg.content)" class="markdown-content" ref="markdownContent"></div>
                  <div v-else-if="msg.content" class="message-text">{{ msg.content }}</div>
                  <div v-if="msg.loading" class="loading-dots">
                    <span></span>
@@ -160,7 +160,7 @@
 
           <!-- 流式输出中的消息 -->
           <div
-            v-if="streamingMessage"
+            v-if="streamingMessage || aiThinking"
             class="message-item ai-message"
           >
             <div class="message-avatar">
@@ -169,8 +169,25 @@
               </a-avatar>
             </div>
             <div class="message-content">
-              <div class="message-bubble">
-                <div v-html="renderStreamingMarkdown(streamingMessage)" class="markdown-content streaming"></div>
+              <!-- AI思考/工具调用状态 -->
+              <div v-if="aiThinking && !streamingMessage" class="thinking-indicator">
+                <div class="thinking-content">
+                  <div class="sparkle-icon">
+                    <svg viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M12 .587l3.668 7.568L24 9.423l-6 5.847 1.416 8.143L12 18.896l-7.416 4.517L6 15.27 0 9.423l8.332-1.268z"/>
+                    </svg>
+                  </div>
+                  <span class="thinking-text">{{ thinkingText }}</span>
+                  <div class="thinking-dots">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                  </div>
+                </div>
+              </div>
+              <!-- 正常内容输出 -->
+              <div v-if="streamingMessage" class="message-bubble">
+                <div v-html="renderStreamingMarkdown(streamingMessage)" class="markdown-content streaming" ref="streamingMarkdownContent"></div>
                 <span class="streaming-cursor"></span>
               </div>
             </div>
@@ -251,25 +268,29 @@
             </div>
           </div>
 
-          <a-tooltip :title="inputDisabledTip">
-            <a-textarea
-              v-model:value="userMessage"
-              placeholder="请描述你想生成的网站，越详细效果越好哦（Ctrl+Enter 发送）"
-              :rows="3"
-              :maxlength="2000"
-              show-count
-              @keydown="handleKeyDown"
-              :disabled="sending || !canEdit"
-            />
-          </a-tooltip>
-          <div class="input-actions">
+          <div class="message-input-wrapper">
+            <a-tooltip :title="inputDisabledTip">
+              <div class="message-input-container">
+                <a-textarea
+                  v-model:value="userMessage"
+                  placeholder="请描述你想生成的网站，越详细效果越好哦✨（Ctrl+Enter 发送）"
+                  :rows="3"
+                  :maxlength="2000"
+                  show-count
+                  @keydown="handleKeyDown"
+                  :disabled="sending || !canEdit"
+                  class="message-textarea"
+                />
+              </div>
+            </a-tooltip>
             <a-button
               type="primary"
               :loading="sending"
               @click="handleSend"
               :disabled="!userMessage.trim() || sending || !canEdit"
+              class="send-rocket-button"
             >
-              发送
+              <RocketOutlined />
             </a-button>
           </div>
         </div>
@@ -420,12 +441,32 @@ const languageAliases: Record<string, string> = {
 
 renderer.code = function({ text, lang }: { text: string; lang?: string }) {
   // 处理语言别名和大小写
-  const normalizedLang = lang ? languageAliases[lang.toLowerCase()] || lang.toLowerCase() : 'plaintext'
+  let normalizedLang = lang ? languageAliases[lang.toLowerCase()] || lang.toLowerCase() : ''
+  
+  // 如果没有指定语言或语言不存在，尝试自动检测
+  if (!normalizedLang || !hljs.getLanguage(normalizedLang)) {
+    // 尝试自动检测语言
+    try {
+      const result = hljs.highlightAuto(text, ['javascript', 'typescript', 'xml', 'html', 'css', 'json', 'python', 'java'])
+      normalizedLang = result.language || 'plaintext'
+      const highlightedCode = result.value
+      return `<pre><code class="hljs language-${normalizedLang}">${highlightedCode}</code></pre>`
+    } catch (e) {
+      // 如果自动检测失败，使用纯文本
+      normalizedLang = 'plaintext'
+    }
+  }
+  
   const validLanguage = hljs.getLanguage(normalizedLang) ? normalizedLang : 'plaintext'
-  const highlightedCode = hljs.highlight(text, { language: validLanguage }).value
-
-  // 返回包含 hljs 类的 HTML，确保代码高亮样式能够应用
-  return `<pre><code class="hljs language-${validLanguage}">${highlightedCode}</code></pre>`
+  
+  try {
+    const highlightedCode = hljs.highlight(text, { language: validLanguage }).value
+    return `<pre><code class="hljs language-${validLanguage}">${highlightedCode}</code></pre>`
+  } catch (e) {
+    // 如果高亮失败，返回转义后的纯文本
+    const escapedText = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    return `<pre><code class="hljs language-plaintext">${escapedText}</code></pre>`
+  }
 }
 
 // 配置 marked
@@ -515,6 +556,10 @@ const streamingMessage = ref('')
 const userMessage = ref('')
 const sending = ref(false)
 const messagesContainer = ref<HTMLDivElement>()
+const aiThinking = ref(false)
+const thinkingText = ref('AI正在思考中')
+const markdownContent = ref<HTMLElement[]>([])
+const streamingMarkdownContent = ref<HTMLElement>()
 
 // 流式输出缓冲区（用于优化渲染性能）
 let streamBuffer = ''
@@ -603,6 +648,11 @@ const loadChatHistory = async (isLoadMore = false) => {
       if (!isLoadMore) {
         scrollToBottom()
       }
+      
+      // 为历史消息中的代码块添加复制按钮
+      nextTick(() => {
+        addCopyButtonToCodeBlocks()
+      })
     } else {
       message.error('加载历史消息失败: ' + (res.data.message || '未知错误'))
     }
@@ -697,6 +747,8 @@ const callAIGenerate = async (msg: string) => {
   if (!appInfo.value?.id) return
 
   sending.value = true
+  aiThinking.value = true
+  thinkingText.value = 'AI正在思考中'
   streamingMessage.value = ''
   streamBuffer = ''
   codeGenerationCompleted.value = false
@@ -761,6 +813,11 @@ const callAIGenerate = async (msg: string) => {
           })
           streamingMessage.value = ''
           streamBuffer = ''
+          
+          // 流式输出结束后，为新添加的代码块添加复制按钮
+          nextTick(() => {
+            addCopyButtonToCodeBlocks()
+          })
         }
         codeGenerationCompleted.value = true
 
@@ -769,11 +826,15 @@ const callAIGenerate = async (msg: string) => {
           const baseUrl = `${PREVIEW_BASE_URL}/static/${appInfo.value.codeGenType}_${appInfo.value.id}/`
           if(appInfo.value.codeGenType === CodeGenType.VUE_PROJECT){
             previewUrl.value = `${baseUrl}dist/index.html`
+            
+            // Vue项目需要等待后端构建完成，自动轮询刷新
+            autoRefreshForVueProject()
           } else {
             previewUrl.value = `${baseUrl}`
           }
         }
 
+        aiThinking.value = false
         sending.value = false
         break
       }
@@ -832,11 +893,19 @@ const callAIGenerate = async (msg: string) => {
             // 解析 JSON 数据
             const json = JSON.parse(data)
             if (json.d) {
+              // 首次收到内容，关闭思考状态
+              if (aiThinking.value) {
+                aiThinking.value = false
+              }
               appendStreamContent(json.d)
             }
           } catch (e) {
             // 如果不是 JSON，直接使用原始数据
             if (data && data !== '[DONE]') {
+              // 首次收到内容，关闭思考状态
+              if (aiThinking.value) {
+                aiThinking.value = false
+              }
               appendStreamContent(data)
             }
           }
@@ -846,6 +915,7 @@ const callAIGenerate = async (msg: string) => {
       // 如果有业务错误，提前结束
       if (hasBusinessError) {
         // 清理状态
+        aiThinking.value = false
         sending.value = false
         streamBuffer = ''
         streamingMessage.value = ''
@@ -860,6 +930,7 @@ const callAIGenerate = async (msg: string) => {
     const err = error as any
     message.error('AI生成失败: ' + (err.message || '请重试'))
     console.error('SSE Error:', error)
+    aiThinking.value = false
     sending.value = false
     streamBuffer = ''
     if (rafId !== null) {
@@ -1047,6 +1118,47 @@ const handleDeploy = async () => {
   }
 }
 
+// Vue项目自动刷新（等待后端构建完成）
+const autoRefreshForVueProject = () => {
+  let refreshCount = 0
+  const maxRefreshTimes = 6 // 最多刷新6次
+  
+  message.info('正在构建Vue项目，即将自动刷新预览...')
+  
+  // 定时刷新函数
+  const refreshTimer = () => {
+    refreshCount++
+    console.log(`Vue项目自动刷新 - 第${refreshCount}次`)
+    
+    // 静默刷新（不显示成功消息）
+    if (previewUrl.value) {
+      try {
+        // 移除原有的时间戳参数（如果存在）
+        let baseUrl = previewUrl.value.split('?')[0].split('#')[0]
+        const timestamp = Date.now()
+        
+        // 添加新的时间戳参数强制刷新
+        const newUrl = `${baseUrl}?t=${timestamp}`
+        previewUrl.value = newUrl
+        
+        console.log('自动刷新预览URL:', newUrl)
+      } catch (error) {
+        console.error('自动刷新预览失败:', error)
+      }
+    }
+    
+    // 如果还没达到最大次数，继续刷新
+    if (refreshCount < maxRefreshTimes) {
+      setTimeout(refreshTimer, 3000) // 每3秒刷新一次
+    } else {
+      message.success('Vue项目预览已就绪')
+    }
+  }
+  
+  // 5秒后开始第一次刷新（给后端构建一些时间）
+  setTimeout(refreshTimer, 5000)
+}
+
 // 刷新预览
 const handleRefresh = () => {
   if (!previewUrl.value) {
@@ -1206,7 +1318,163 @@ onMounted(async () => {
   setTimeout(() => {
     initVisualEditor()
   }, 500)
+  
+  // 为代码块添加复制按钮
+  addCopyButtonToCodeBlocks()
+  
+  // 开始观察 DOM 变化
+  observeMarkdownContent()
 })
+
+// 复制代码到剪贴板
+const copyCode = (code: string) => {
+  navigator.clipboard.writeText(code).then(() => {
+    message.success('代码已复制到剪贴板')
+  }).catch(() => {
+    message.error('复制失败，请手动复制')
+  })
+}
+
+// 语言名称映射表（用于显示）
+const languageDisplayNames: Record<string, string> = {
+  'javascript': 'JavaScript',
+  'typescript': 'TypeScript',
+  'python': 'Python',
+  'java': 'Java',
+  'cpp': 'C++',
+  'c': 'C',
+  'csharp': 'C#',
+  'php': 'PHP',
+  'ruby': 'Ruby',
+  'go': 'Go',
+  'rust': 'Rust',
+  'swift': 'Swift',
+  'kotlin': 'Kotlin',
+  'xml': 'HTML',
+  'html': 'HTML',
+  'css': 'CSS',
+  'scss': 'SCSS',
+  'less': 'LESS',
+  'json': 'JSON',
+  'yaml': 'YAML',
+  'markdown': 'Markdown',
+  'sql': 'SQL',
+  'bash': 'Bash',
+  'shell': 'Shell',
+  'powershell': 'PowerShell',
+  'dockerfile': 'Dockerfile',
+  'vue': 'Vue',
+  'react': 'React',
+  'plaintext': 'Text',
+}
+
+// 为代码块添加复制按钮
+const addCopyButtonToCodeBlocks = () => {
+  nextTick(() => {
+    // 处理历史消息中的代码块
+    const allCodeBlocks = document.querySelectorAll('.markdown-content pre')
+    allCodeBlocks.forEach((pre) => {
+      // 如果已经添加过复制按钮，跳过
+      if (pre.querySelector('.code-block-header')) return
+      
+      const codeElement = pre.querySelector('code')
+      if (!codeElement) return
+      
+      // 获取语言类型
+      let language = 'plaintext'
+      const classNames = codeElement.className.split(' ')
+      for (const className of classNames) {
+        if (className.startsWith('language-')) {
+          language = className.replace('language-', '')
+          break
+        } else if (className.startsWith('hljs-')) {
+          // 某些情况下可能只有 hljs- 前缀
+          continue
+        } else if (className === 'hljs') {
+          // 只有 hljs 类，尝试从其他类中找
+          continue
+        }
+      }
+      
+      // 如果还是没找到语言，尝试从 hljs 检测结果中获取
+      if (language === 'plaintext') {
+        // 检查是否有其他语言相关的类
+        for (const className of classNames) {
+          if (className !== 'hljs' && !className.startsWith('hljs-')) {
+            language = className
+            break
+          }
+        }
+      }
+      
+      // 获取友好的语言显示名称
+      const displayLanguage = languageDisplayNames[language.toLowerCase()] || language.toUpperCase()
+      
+      // 创建头部容器
+      const header = document.createElement('div')
+      header.className = 'code-block-header'
+      
+      // 创建语言标签
+      const langTag = document.createElement('span')
+      langTag.className = 'code-language'
+      langTag.textContent = displayLanguage
+      
+      // 创建复制按钮
+      const copyBtn = document.createElement('button')
+      copyBtn.className = 'code-copy-btn'
+      copyBtn.innerHTML = `
+        <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+        </svg>
+        <span>复制</span>
+      `
+      copyBtn.onclick = (e) => {
+        e.stopPropagation()
+        const code = codeElement.textContent || ''
+        copyCode(code)
+        copyBtn.classList.add('copied')
+        copyBtn.innerHTML = `
+          <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+          <span>已复制</span>
+        `
+        setTimeout(() => {
+          copyBtn.classList.remove('copied')
+          copyBtn.innerHTML = `
+            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span>复制</span>
+          `
+        }, 2000)
+      }
+      
+      header.appendChild(langTag)
+      header.appendChild(copyBtn)
+      pre.insertBefore(header, codeElement)
+      pre.classList.add('code-block-enhanced')
+    })
+  })
+}
+
+// 监听消息变化，为新的代码块添加复制按钮
+const observeMarkdownContent = () => {
+  // 使用 watch 监听消息变化
+  const observer = new MutationObserver(() => {
+    addCopyButtonToCodeBlocks()
+  })
+  
+  // 观察消息容器的变化
+  if (messagesContainer.value) {
+    observer.observe(messagesContainer.value, {
+      childList: true,
+      subtree: true,
+    })
+  }
+}
 
 // 组件卸载时清理资源
 onUnmounted(() => {
@@ -1314,6 +1582,28 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  scroll-behavior: smooth;
+}
+
+/* 美化消息区域滚动条 */
+.messages-area::-webkit-scrollbar {
+  width: 8px;
+}
+
+.messages-area::-webkit-scrollbar-track {
+  background: #f5f5f5;
+  border-radius: 4px;
+}
+
+.messages-area::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 4px;
+  transition: all 0.3s ease;
+}
+
+.messages-area::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+  box-shadow: 0 0 8px rgba(102, 126, 234, 0.5);
 }
 
 .load-more-section {
@@ -1325,6 +1615,20 @@ onUnmounted(() => {
 .message-item {
   display: flex;
   gap: 12px;
+  animation: messageSlideIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  opacity: 0;
+  animation-fill-mode: forwards;
+}
+
+@keyframes messageSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .user-message {
@@ -1333,6 +1637,28 @@ onUnmounted(() => {
 
 .message-avatar {
   flex-shrink: 0;
+  animation: avatarScale 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.message-avatar :deep(.ant-avatar) {
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.message-avatar :deep(.ant-avatar:hover) {
+  transform: scale(1.1) rotate(5deg);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+@keyframes avatarScale {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .message-content {
@@ -1349,18 +1675,32 @@ onUnmounted(() => {
 .message-bubble {
   max-width: 70%;
   padding: 12px 16px;
-  border-radius: 8px;
+  border-radius: 12px;
   word-break: break-word;
+  transition: all 0.3s ease;
+  position: relative;
+}
+
+.message-bubble:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
 .user-message .message-bubble {
-  background: #1890ff;
+  background: linear-gradient(135deg, #1890ff 0%, #096dd9 100%);
   color: white;
+  box-shadow: 0 2px 8px rgba(24, 144, 255, 0.3);
+}
+
+.user-message .message-bubble:hover {
+  box-shadow: 0 4px 12px rgba(24, 144, 255, 0.4);
 }
 
 .ai-message .message-bubble {
-  background: #f0f0f0;
+  background: linear-gradient(135deg, #f8f9ff 0%, #f0f0f5 100%);
   color: #262626;
+  border: 1px solid rgba(102, 126, 234, 0.1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 }
 
 .message-text {
@@ -1377,7 +1717,19 @@ onUnmounted(() => {
 /* 流式输出时的样式优化 */
 .markdown-content.streaming {
   /* 添加轻微的透明度过渡，让内容出现更自然 */
-  animation: fadeIn 0.2s ease-in;
+  animation: fadeIn 0.3s ease-in;
+  position: relative;
+}
+
+.markdown-content.streaming::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 3px;
+  height: 1em;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  animation: streamingBlink 1s infinite;
 }
 
 @keyframes fadeIn {
@@ -1389,23 +1741,43 @@ onUnmounted(() => {
   }
 }
 
-/* 流式输出光标 */
-.streaming-cursor {
-  display: inline-block;
-  width: 2px;
-  height: 1em;
-  background-color: #52c41a;
-  margin-left: 2px;
-  animation: blink 1s infinite;
-  vertical-align: text-bottom;
-}
-
-@keyframes blink {
+@keyframes streamingBlink {
   0%, 49% {
     opacity: 1;
   }
   50%, 100% {
     opacity: 0;
+  }
+}
+
+/* 流式输出光标 */
+.streaming-cursor {
+  display: inline-block;
+  width: 3px;
+  height: 1.2em;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  margin-left: 4px;
+  animation: cursorBlink 1s infinite, cursorPulse 2s ease-in-out infinite;
+  vertical-align: text-bottom;
+  border-radius: 2px;
+  box-shadow: 0 0 8px rgba(102, 126, 234, 0.5);
+}
+
+@keyframes cursorBlink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes cursorPulse {
+  0%, 100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.8);
   }
 }
 
@@ -1450,25 +1822,191 @@ onUnmounted(() => {
 .markdown-content :deep(pre) {
   background: #f6f8fa;
   border: 1px solid #e1e4e8;
-  border-radius: 6px;
-  padding: 16px;
+  border-radius: 8px;
+  padding: 0;
   margin: 12px 0;
-  overflow-x: auto;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  transition: all 0.3s ease;
+}
+
+.markdown-content :deep(pre:hover) {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  border-color: #d0d7de;
+}
+
+/* 增强的代码块 */
+.markdown-content :deep(pre.code-block-enhanced) {
+  background: #f0f4f8;
+  border-color: #d0dae5;
+}
+
+/* 代码块头部 */
+.markdown-content :deep(.code-block-header) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 16px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* 语言标签 */
+.markdown-content :deep(.code-language) {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+/* 复制按钮 */
+.markdown-content :deep(.code-copy-btn) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  backdrop-filter: blur(10px);
+}
+
+.markdown-content :deep(.code-copy-btn:hover) {
+  background: rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.4);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.markdown-content :deep(.code-copy-btn:active) {
+  transform: translateY(0);
+}
+
+.markdown-content :deep(.code-copy-btn.copied) {
+  background: rgba(82, 196, 26, 0.3);
+  border-color: rgba(82, 196, 26, 0.5);
+}
+
+.markdown-content :deep(.code-copy-btn svg) {
+  flex-shrink: 0;
 }
 
 .markdown-content :deep(pre code) {
   background: transparent;
-  padding: 0;
+  padding: 16px;
   border-radius: 0;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.6;
+  display: block;
+  overflow-x: auto;
+  color: #24292f;
 }
 
 /* 确保 highlight.js 的样式能正确应用 */
 .markdown-content :deep(pre code.hljs) {
   display: block;
   overflow-x: auto;
+  padding: 16px;
+  background: transparent !important;
+}
+
+/* 优化语法高亮颜色以适配浅色背景 */
+.markdown-content :deep(pre code .hljs-keyword) {
+  color: #d73a49;
+  font-weight: 600;
+}
+
+.markdown-content :deep(pre code .hljs-string) {
+  color: #032f62;
+}
+
+.markdown-content :deep(pre code .hljs-comment) {
+  color: #6a737d;
+  font-style: italic;
+}
+
+.markdown-content :deep(pre code .hljs-function) {
+  color: #6f42c1;
+}
+
+.markdown-content :deep(pre code .hljs-number) {
+  color: #005cc5;
+}
+
+.markdown-content :deep(pre code .hljs-title) {
+  color: #6f42c1;
+  font-weight: 600;
+}
+
+.markdown-content :deep(pre code .hljs-variable) {
+  color: #e36209;
+}
+
+.markdown-content :deep(pre code .hljs-tag) {
+  color: #22863a;
+}
+
+.markdown-content :deep(pre code .hljs-attr) {
+  color: #6f42c1;
+}
+
+.markdown-content :deep(pre code .hljs-name) {
+  color: #22863a;
+  font-weight: 600;
+}
+
+.markdown-content :deep(pre code .hljs-built_in) {
+  color: #005cc5;
+}
+
+.markdown-content :deep(pre code .hljs-literal) {
+  color: #005cc5;
+}
+
+.markdown-content :deep(pre code .hljs-params) {
+  color: #24292f;
+}
+
+.markdown-content :deep(pre code .hljs-meta) {
+  color: #005cc5;
+}
+
+.markdown-content :deep(pre code .hljs-selector-tag),
+.markdown-content :deep(pre code .hljs-selector-class),
+.markdown-content :deep(pre code .hljs-selector-id) {
+  color: #6f42c1;
+}
+
+/* 确保plaintext代码块也有正确的样式 */
+.markdown-content :deep(pre code.language-plaintext) {
+  color: #24292f !important;
+}
+
+/* 自定义代码块滚动条 */
+.markdown-content :deep(pre code::-webkit-scrollbar) {
+  height: 8px;
+}
+
+.markdown-content :deep(pre code::-webkit-scrollbar-thumb) {
+  background: rgba(102, 126, 234, 0.3);
+  border-radius: 4px;
+}
+
+.markdown-content :deep(pre code::-webkit-scrollbar-thumb:hover) {
+  background: rgba(102, 126, 234, 0.5);
+}
+
+.markdown-content :deep(pre code::-webkit-scrollbar-track) {
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 4px;
 }
 
 
@@ -1488,27 +2026,59 @@ onUnmounted(() => {
   border-collapse: collapse;
   width: 100%;
   margin: 12px 0;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
 .markdown-content :deep(th),
 .markdown-content :deep(td) {
-  border: 1px solid #d9d9d9;
-  padding: 8px 12px;
+  border: 1px solid #e8e8e8;
+  padding: 10px 14px;
   text-align: left;
+  transition: background 0.2s ease;
+}
+
+.markdown-content :deep(tbody tr:hover) {
+  background: #f8f9ff;
 }
 
 .markdown-content :deep(th) {
-  background: #fafafa;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
   font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 
 /* 引用块 */
 .markdown-content :deep(blockquote) {
-  border-left: 4px solid #1890ff;
-  background: #f5f5f5;
-  padding: 12px 16px;
+  border-left: 4px solid transparent;
+  border-image: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-image-slice: 1;
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
+  padding: 14px 18px;
   margin: 12px 0;
   color: #595959;
+  border-radius: 0 8px 8px 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  position: relative;
+  transition: all 0.3s ease;
+}
+
+.markdown-content :deep(blockquote:hover) {
+  transform: translateX(4px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.markdown-content :deep(blockquote::before) {
+  content: '"';
+  position: absolute;
+  left: 12px;
+  top: 8px;
+  font-size: 32px;
+  font-weight: bold;
+  color: rgba(102, 126, 234, 0.2);
+  line-height: 1;
 }
 
 /* 链接 */
@@ -1572,11 +2142,288 @@ onUnmounted(() => {
   }
 }
 
+/* AI思考状态指示器 */
+.thinking-indicator {
+  padding: 16px 20px;
+  background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+  border-radius: 12px;
+  border: 1px solid rgba(102, 126, 234, 0.2);
+  backdrop-filter: blur(10px);
+  animation: thinkingPulse 2s ease-in-out infinite;
+}
+
+@keyframes thinkingPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(102, 126, 234, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(102, 126, 234, 0);
+  }
+}
+
+.thinking-content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sparkle-icon {
+  width: 20px;
+  height: 20px;
+  color: #667eea;
+  animation: sparkleRotate 3s linear infinite, sparkleScale 1.5s ease-in-out infinite;
+  filter: drop-shadow(0 2px 4px rgba(102, 126, 234, 0.3));
+}
+
+.sparkle-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes sparkleRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sparkleScale {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.2);
+  }
+}
+
+.thinking-text {
+  font-size: 14px;
+  font-weight: 500;
+  color: #667eea;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.thinking-dots {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.thinking-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  animation: thinkingBounce 1.4s infinite ease-in-out both;
+}
+
+.thinking-dots span:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.thinking-dots span:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+.thinking-dots span:nth-child(3) {
+  animation-delay: 0s;
+}
+
+@keyframes thinkingBounce {
+  0%, 80%, 100% {
+    transform: scale(0.6);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 /* 输入区 */
 .input-area {
-  padding: 16px 24px;
-  border-top: 1px solid #e8e8e8;
-  background: #fafafa;
+  padding: 20px 24px;
+  border-top: none;
+  background: linear-gradient(to bottom, #f5f7fa 0%, #ffffff 100%);
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.02);
+}
+
+.message-input-wrapper {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
+}
+
+.message-input-container {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.98);
+  border-radius: 20px;
+  padding: 16px 20px;
+  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.08),
+              0 1px 4px rgba(0, 0, 0, 0.04);
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+}
+
+.message-input-container::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  padding: 1.5px;
+  background: linear-gradient(135deg, 
+    rgba(102, 126, 234, 0.25), 
+    rgba(118, 75, 162, 0.25), 
+    rgba(240, 147, 251, 0.25));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.message-input-container:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 24px rgba(99, 102, 241, 0.15),
+              0 2px 8px rgba(0, 0, 0, 0.06);
+  border-color: rgba(255, 255, 255, 1);
+}
+
+.message-input-container:hover::before {
+  opacity: 1;
+}
+
+.message-textarea {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  outline: none !important;
+  padding: 0;
+  resize: none;
+}
+
+.message-textarea:focus,
+.message-textarea:hover {
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.message-textarea::placeholder {
+  color: #a0a5b8;
+}
+
+.send-rocket-button {
+  flex-shrink: 0;
+  height: 52px;
+  width: 52px;
+  min-width: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  padding: 0;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  position: relative;
+  overflow: hidden;
+  animation: sendRocketPulse 2s ease-in-out infinite;
+  box-shadow: 0 6px 20px rgba(102, 126, 234, 0.35),
+              0 3px 10px rgba(0, 0, 0, 0.1);
+  margin-bottom: 4px;
+}
+
+.send-rocket-button::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+  transform: translate(-50%, -50%) scale(0);
+  border-radius: 50%;
+  transition: transform 0.6s ease;
+}
+
+.send-rocket-button::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  z-index: -1;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+@keyframes sendRocketPulse {
+  0%, 100% {
+    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.35),
+                0 3px 10px rgba(0, 0, 0, 0.1),
+                0 0 0 0 rgba(102, 126, 234, 0.4);
+  }
+  50% {
+    box-shadow: 0 8px 24px rgba(102, 126, 234, 0.45),
+                0 4px 12px rgba(0, 0, 0, 0.15),
+                0 0 0 8px rgba(102, 126, 234, 0);
+  }
+}
+
+@keyframes sendRocketShake {
+  0%, 100% { transform: scale(1.15) rotate(-6deg); }
+  25% { transform: scale(1.2) rotate(-10deg) translateY(-2px); }
+  50% { transform: scale(1.15) rotate(-4deg) translateY(-4px); }
+  75% { transform: scale(1.2) rotate(-10deg) translateY(-2px); }
+}
+
+.send-rocket-button:hover:not(:disabled) {
+  animation: sendRocketShake 0.5s ease-in-out infinite;
+  background: linear-gradient(135deg, #764ba2 0%, #f093fb 100%);
+  border-color: rgba(255, 255, 255, 1);
+  box-shadow: 0 10px 28px rgba(102, 126, 234, 0.5),
+              0 5px 16px rgba(240, 147, 251, 0.35),
+              0 0 0 3px rgba(255, 255, 255, 0.25);
+}
+
+.send-rocket-button:hover:not(:disabled)::before {
+  transform: translate(-50%, -50%) scale(2);
+  opacity: 0;
+}
+
+.send-rocket-button:hover:not(:disabled)::after {
+  opacity: 1;
+}
+
+.send-rocket-button:active:not(:disabled) {
+  transform: scale(1.05) rotate(-12deg) translateY(-6px);
+  animation: none;
+  box-shadow: 0 12px 32px rgba(102, 126, 234, 0.5),
+              0 6px 20px rgba(240, 147, 251, 0.3);
+}
+
+.send-rocket-button:disabled {
+  opacity: 0.5;
+  animation: none;
+  cursor: not-allowed;
+}
+
+.send-rocket-button :deep(.anticon) {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+  animation: sendRocketFloat 3s ease-in-out infinite;
+}
+
+@keyframes sendRocketFloat {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-2px) rotate(-2deg); }
 }
 
 /* 选中元素信息卡片 */
@@ -1798,11 +2645,6 @@ onUnmounted(() => {
   background: transparent;
 }
 
-.input-actions {
-  margin-top: 12px;
-  display: flex;
-  justify-content: flex-end;
-}
 
 /* 右侧网页展示区 */
 .preview-section {
@@ -1938,7 +2780,22 @@ onUnmounted(() => {
   }
 
   .input-area {
-    padding: 12px 16px;
+    padding: 16px;
+  }
+
+  .message-input-wrapper {
+    gap: 12px;
+  }
+
+  .message-input-container {
+    padding: 14px 18px;
+  }
+
+  .send-rocket-button {
+    height: 48px;
+    width: 48px;
+    min-width: 48px;
+    font-size: 20px;
   }
 
   .message-bubble {
