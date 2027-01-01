@@ -1,11 +1,11 @@
 package com.yupi.yuaicodemother.controller;
 
-import cn.hutool.core.bean.BeanUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.yupi.yuaicodemother.annoation.AuthCheck;
 import com.yupi.yuaicodemother.common.BaseResponse;
 import com.yupi.yuaicodemother.common.DeleteRequest;
 import com.yupi.yuaicodemother.common.ResultUtils;
+import com.yupi.yuaicodemother.constant.AppConstant;
 import com.yupi.yuaicodemother.constant.UserConstant;
 import com.yupi.yuaicodemother.exception.BusinessException;
 import com.yupi.yuaicodemother.exception.ErrorCode;
@@ -16,14 +16,27 @@ import com.yupi.yuaicodemother.model.vo.UserVO;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.BeanUtils;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import com.yupi.yuaicodemother.model.entity.User;
 import com.yupi.yuaicodemother.service.UserService;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * UserController
@@ -33,6 +46,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/user")
 public class UserController {
+
+    private static final Pattern AVATAR_FILE_NAME_PATTERN =
+            Pattern.compile("^[a-fA-F0-9-]+\\.(jpg|jpeg|png|gif|webp)$");
 
     @Resource
     private UserService userService;
@@ -155,18 +171,61 @@ public class UserController {
 
     /**
      * 更新用户
+     * 普通用户只能修改自己的昵称、头像和简介，管理员可以修改任意用户
      */
     @PostMapping("/update")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Boolean> updateUser(@RequestBody UserUpdateRequest userUpdateRequest) {
-        if (userUpdateRequest == null || userUpdateRequest.getId() == null) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR);
+    public BaseResponse<Boolean> updateUser(@RequestBody UserUpdateRequest userUpdateRequest,
+                                            HttpServletRequest request) {
+        ThrowUtils.throwIf(userUpdateRequest == null || userUpdateRequest.getId() == null
+                || userUpdateRequest.getId() <= 0, ErrorCode.PARAMS_ERROR, "用户 ID 不合法");
+        User loginUser = userService.getLoginUser(request);
+        boolean result = userService.updateUserProfile(userUpdateRequest, loginUser);
+        return ResultUtils.success(result);
+    }
+
+    /**
+     * 上传当前登录用户的头像到本地
+     *
+     * @param file 头像文件
+     * @return 头像访问地址
+     */
+    @PostMapping("/avatar/upload")
+    public BaseResponse<String> uploadUserAvatar(
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            HttpServletRequest request) {
+        userService.getLoginUser(request);
+        String fileName = userService.uploadUserAvatar(file);
+        return ResultUtils.success(request.getContextPath() + "/user/avatar/" + fileName);
+    }
+
+    /**
+     * 访问本地存储的用户头像
+     *
+     * @param fileName 头像文件名
+     * @return 头像资源
+     */
+    @GetMapping("/avatar/{fileName:.+}")
+    public ResponseEntity<org.springframework.core.io.Resource> getUserAvatar(@PathVariable String fileName) {
+        if (fileName == null || !AVATAR_FILE_NAME_PATTERN.matcher(fileName).matches()) {
+            return ResponseEntity.notFound().build();
         }
-        User user = new User();
-        BeanUtil.copyProperties(userUpdateRequest, user);
-        boolean result = userService.updateById(user);
-        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
-        return ResultUtils.success(true);
+        Path avatarRoot = Path.of(AppConstant.USER_AVATAR_ROOT_DIR).toAbsolutePath().normalize();
+        Path filePath = avatarRoot.resolve(fileName).normalize();
+        if (!filePath.startsWith(avatarRoot) || !Files.isRegularFile(filePath)) {
+            return ResponseEntity.notFound().build();
+        }
+        String extension = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        MediaType mediaType = switch (extension) {
+            case "jpg", "jpeg" -> MediaType.IMAGE_JPEG;
+            case "png" -> MediaType.IMAGE_PNG;
+            case "gif" -> MediaType.IMAGE_GIF;
+            default -> MediaType.parseMediaType("image/webp");
+        };
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(new FileSystemResource(filePath));
     }
 
     /**

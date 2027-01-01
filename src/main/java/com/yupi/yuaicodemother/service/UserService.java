@@ -3,11 +3,13 @@ package com.yupi.yuaicodemother.service;
 
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.service.IService;
+import com.yupi.yuaicodemother.model.dto.user.UserUpdateRequest;
 import com.yupi.yuaicodemother.model.dto.user.UserQueryRequest;
 import com.yupi.yuaicodemother.model.entity.User;
 import com.yupi.yuaicodemother.model.vo.LoginUserVO;
 import com.yupi.yuaicodemother.model.vo.UserVO;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -90,5 +92,23 @@ public interface UserService extends IService<User> {
      * @return 退出是否成功
      */
     boolean userLogout(HttpServletRequest request);
+
+    /**
+     * 更新用户资料
+     * 普通用户只能修改自己的昵称、头像和简介，管理员可以修改任意用户并调整角色
+     *
+     * @param userUpdateRequest 更新请求
+     * @param loginUser         当前登录用户
+     * @return 是否更新成功
+     */
+    boolean updateUserProfile(UserUpdateRequest userUpdateRequest, User loginUser);
+
+    /**
+     * 上传用户头像到本地存储
+     *
+     * @param file 头像文件
+     * @return 生成的文件名
+     */
+    String uploadUserAvatar(MultipartFile file);
 
 }

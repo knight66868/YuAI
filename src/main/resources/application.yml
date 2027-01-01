@@ -22,6 +22,14 @@ spring:
       timeout: 2592000
   profiles:
     active: local
+  # 排除 starter 的 OpenAI 自动配置，改由项目内 ChatModelConfig 使用 JDK HttpClient 创建模型
+  autoconfigure:
+    exclude:
+      - dev.langchain4j.openai.spring.AutoConfig
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
 
 server:
   port: 8123
@@ -31,11 +39,11 @@ server:
       cookie:
         max-age: 2592000
 # springdoc-openapi项目配置
+# 注意：group-configs 的元素子属性在 springdoc 元数据中未声明，IDEA 会误报"需要索引访问权限"
+# 只有一个分组时，直接用顶层 paths-to-match / packages-to-scan 即可，效果等价且无警告
 springdoc:
-  group-configs:
-    - group: 'default'
-      paths-to-match: '/**'
-      packages-to-scan: com.yupi.yuaicodemother.controller
+  paths-to-match: '/**'
+  packages-to-scan: com.yupi.yuaicodemother.controller
 # knife4j的增强配置，不需要增强可以不配
 knife4j:
   enable: true

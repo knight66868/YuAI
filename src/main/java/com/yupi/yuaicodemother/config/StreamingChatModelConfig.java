@@ -1,5 +1,6 @@
 package com.yupi.yuaicodemother.config;
 
+import dev.langchain4j.http.client.jdk.JdkHttpClientBuilder;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
 import lombok.Data;
@@ -31,6 +32,7 @@ public class StreamingChatModelConfig {
     @Scope("prototype")
     public StreamingChatModel streamingChatModelPrototype() {
         return OpenAiStreamingChatModel.builder()
+                .httpClientBuilder(new JdkHttpClientBuilder())
                 .apiKey(apiKey)
                 .baseUrl(baseUrl)
                 .modelName(modelName)

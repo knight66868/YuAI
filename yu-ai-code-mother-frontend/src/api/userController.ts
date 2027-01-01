@@ -125,3 +125,14 @@ export async function updateUser(body: API.UserUpdateRequest, options?: { [key: 
     ...(options || {}),
   })
 }
+
+/** 上传当前登录用户头像 POST /user/avatar/upload */
+export async function uploadUserAvatar(file: File, options?: { [key: string]: any }) {
+  const formData = new FormData()
+  formData.append('file', file)
+  return request<API.BaseResponseString>('/user/avatar/upload', {
+    method: 'POST',
+    data: formData,
+    ...(options || {}),
+  })
+}

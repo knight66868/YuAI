@@ -115,7 +115,7 @@
 <script lang="ts" setup>
 import { reactive } from 'vue'
 import { userLogin } from '@/api/userController'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useLoginUserStore } from '@/stores/LoginUser'
 import { message } from 'ant-design-vue'
 import { UserOutlined, LockOutlined, LoginOutlined, RocketOutlined, CheckCircleOutlined } from '@ant-design/icons-vue'
@@ -126,6 +126,7 @@ const formState = reactive<API.UserLoginRequest>({
 })
 
 const router = useRouter();
+const route = useRoute();
 const loginUserStore = useLoginUserStore();
 /**
  * 提交表单
@@ -137,8 +138,12 @@ const handleSubmit =async (values: any) => {
   if (res.data.code === 200 && res.data.data) {
     await loginUserStore.fetchLoginUser();
     message.success('登入成功')
+    const redirect = route.query.redirect
+    const target = typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
+      ? redirect
+      : '/'
     router.push({
-      path: '/',
+      path: target,
       replace: true,
     })
   }

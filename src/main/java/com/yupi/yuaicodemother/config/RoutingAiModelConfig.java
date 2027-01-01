@@ -1,5 +1,6 @@
 package com.yupi.yuaicodemother.config;
 
+import dev.langchain4j.http.client.jdk.JdkHttpClientBuilder;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import lombok.Data;
@@ -34,6 +35,7 @@ public class RoutingAiModelConfig {
     @Scope("prototype")
     public ChatModel routingChatModelPrototype() {
         return OpenAiChatModel.builder()
+                .httpClientBuilder(new JdkHttpClientBuilder())
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .baseUrl(baseUrl)

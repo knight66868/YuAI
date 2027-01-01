@@ -14,13 +14,26 @@ router.beforeEach(async (to, from, next) => {
   
   // 确保页面刷新，首次加载时，能够等后端返回用户信息后再校验权限
   if (firstFetchLoginUser) {
-    await loginUserStore.fetchLoginUser()
+    try {
+      await loginUserStore.fetchLoginUser()
+    } catch (error) {
+      console.error('获取登录用户失败', error)
+    }
     loginUser = loginUserStore.loginUser
     firstFetchLoginUser = false
   }
   
   const toUrl = to.fullPath
   
+  // 编辑个人资料必须已登录
+  if (to.path === '/user/edit') {
+    if (!loginUser || !loginUser.id) {
+      message.warning('请先登录')
+      next(`/user/login?redirect=${to.fullPath}`)
+      return
+    }
+  }
+
   // 只有访问管理员页面时才需要登录且需要管理员权限
   if (toUrl.startsWith('/admin')) {
     if (!loginUser || !loginUser.id || loginUser.userRole !== 'admin') {

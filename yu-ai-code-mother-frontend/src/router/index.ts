@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import HomePage from '@/views/HomePage.vue'
 import UserLoginPage from '@/views/user/UserLoginPage.vue'
 import UserRegisterPage from '@/views/user/UserRegisterPage.vue'
+import UserEditPage from '@/views/user/UserEditPage.vue'
 import UserManagePage from '@/views/admin/UserManagePage.vue'
 import AppChatPage from '@/views/app/AppChatPage.vue'
 import AppUpdatePage from '@/views/app/AppUpdatePage.vue'
@@ -26,6 +27,11 @@ const router = createRouter({
       path: '/user/register',
       name: '用户注册',
       component: UserRegisterPage,
+    },
+    {
+      path: '/user/edit',
+      name: '编辑资料',
+      component: UserEditPage,
     },
     {
       path: '/admin/userManage',

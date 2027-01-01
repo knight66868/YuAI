@@ -27,4 +27,9 @@ public interface AppConstant {
      */
     String CODE_DEPLOY_HOST = "http://localhost";
 
+    /**
+     * 用户头像本地存储目录
+     */
+    String USER_AVATAR_ROOT_DIR = System.getProperty("user.dir") + "/tmp/avatar";
+
 }

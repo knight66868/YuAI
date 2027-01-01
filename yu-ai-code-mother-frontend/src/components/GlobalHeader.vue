@@ -29,9 +29,13 @@
             </a-space>
             <template #overlay>
               <a-menu>
+                <a-menu-item @click="goEditProfile">
+                  <EditOutlined />
+                  编辑资料
+                </a-menu-item>
                 <a-menu-item @click="doLogout">
                   <LogoutOutlined />
-                    退出登录
+                  退出登录
                 </a-menu-item>
               </a-menu>
             </template>
@@ -46,16 +50,24 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { message } from 'ant-design-vue'
-import type { MenuProps } from 'ant-design-vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useLoginUserStore } from '@/stores/LoginUser'
-import { LogoutOutlined } from '@ant-design/icons-vue'
+import { EditOutlined, LogoutOutlined } from '@ant-design/icons-vue'
 import { userLogout } from '@/api/userController'
 
 const router = useRouter()
+const route = useRoute()
 const selectedKeys = ref<string[]>(['/'])
+
+watch(
+  () => route.path,
+  (path) => {
+    selectedKeys.value = [path]
+  },
+  { immediate: true },
+)
 
 //获取登录登录状态
 const loginUserStore = useLoginUserStore()
@@ -69,6 +81,11 @@ const menuItems = [
   {
     key: '/app/my',
     label: '我的应用',
+    needLogin: true
+  },
+  {
+    key: '/user/edit',
+    label: '个人资料',
     needLogin: true
   },
   {
@@ -114,6 +131,10 @@ const filteredMenuItems = computed(() => {
 const handleMenuClick = ({ key }: { key: string }) => {
   selectedKeys.value = [key]
   router.push(key)
+}
+
+const goEditProfile = () => {
+  router.push('/user/edit')
 }
 
  // 登出按钮点击事件
